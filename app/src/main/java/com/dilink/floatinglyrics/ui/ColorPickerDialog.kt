@@ -21,15 +21,15 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Automotive-friendly HSV + HEX custom color picker dialog with live cockpit preview
- * and quick preset grid. Reusable for primary lyric, secondary lyric, and stroke colors.
+ * Full RGBA color picker dialog (R 0..255, G 0..255, B 0..255, A 0..255 / 0..100%)
+ * with live #AARRGGBB HEX input, rgba() readout, quick swatches, and dark cockpit preview.
  */
 object ColorPickerDialog {
 
     private val QUICK_SWATCHES = intArrayOf(
-        0xFFFFFFFF.toInt(), 0xFFFFD166.toInt(), 0xFF38BDF8.toInt(), 0xFF2DD4BF.toInt(),
-        0xFF4ADE80.toInt(), 0xFFFB923C.toInt(), 0xFFF472B6.toInt(), 0xFFC084FC.toInt(),
-        0xFFEF4444.toInt(), 0xFFFACC15.toInt(), 0xFF94A3B8.toInt(), 0xFF000000.toInt()
+        0xFFFFFFFF.toInt(), 0xCCFFFFFF.toInt(), 0xFFFFD166.toInt(), 0xFF38BDF8.toInt(),
+        0xFF2DD4BF.toInt(), 0xFF4ADE80.toInt(), 0xFFFB923C.toInt(), 0xFFF472B6.toInt(),
+        0xFFC084FC.toInt(), 0xFFBAE6FD.toInt(), 0xFF94A3B8.toInt(), 0xFF000000.toInt()
     )
 
     fun show(
@@ -43,9 +43,11 @@ object ColorPickerDialog {
         fun dp(v: Float): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, dm).roundToInt()
         fun dpF(v: Float): Float = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, dm)
 
-        val hsv = FloatArray(3)
-        Color.colorToHSV(initialColor or 0xFF000000.toInt(), hsv)
-        var currentColor = Color.HSVToColor(hsv)
+        var r = Color.red(initialColor)
+        var g = Color.green(initialColor)
+        var b = Color.blue(initialColor)
+        var a = Color.alpha(initialColor)
+        var currentColor = Color.argb(a, r, g, b)
         var syncing = false
 
         val primaryTextColor = ContextCompat.getColor(context, R.color.text_primary)
@@ -70,82 +72,59 @@ object ColorPickerDialog {
             }
         }
         val colorDot = View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(34f), dp(34f)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(36f), dp(36f)).apply {
                 marginEnd = dp(12f)
             }
         }
-        val previewLabel = TextView(context).apply {
+        val previewTextCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val previewLabel = TextView(context).apply {
             text = sampleText
             textSize = 15f
             paint.isFakeBoldText = true
             maxLines = 1
         }
+        val tvRgbaReadout = TextView(context).apply {
+            textSize = 11f
+            setTextColor(0xFF9FB0CC.toInt())
+            maxLines = 1
+        }
+        previewTextCol.addView(previewLabel)
+        previewTextCol.addView(tvRgbaReadout)
         previewBox.addView(colorDot)
-        previewBox.addView(previewLabel)
+        previewBox.addView(previewTextCol)
         root.addView(previewBox)
 
-        // 2. HEX input row
+        // 2. #AARRGGBB HEX input row
         val hexRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12f) }
+            ).apply { topMargin = dp(10f) }
         }
         val hexPrefix = TextView(context).apply {
-            text = "HEX 色值"
+            text = "RGBA / HEX"
             setTextColor(secondaryTextColor)
-            textSize = 13f
-            layoutParams = LinearLayout.LayoutParams(dp(74f), LinearLayout.LayoutParams.WRAP_CONTENT)
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(dp(82f), LinearLayout.LayoutParams.WRAP_CONTENT)
         }
         val hexInput = EditText(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setTextColor(primaryTextColor)
             textSize = 14f
             isSingleLine = true
-            filters = arrayOf(InputFilter.LengthFilter(7))
-            setText(formatHex(currentColor))
+            filters = arrayOf(InputFilter.LengthFilter(9))
+            setText(formatHexRgba(currentColor))
         }
         hexRow.addView(hexPrefix)
         hexRow.addView(hexInput)
         root.addView(hexRow)
 
-        // 3. Hue rainbow bar + Hue Slider
-        val hueBar = View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(8f)
-            ).apply {
-                topMargin = dp(12f)
-                bottomMargin = dp(2f)
-            }
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(
-                    0xFFFF0000.toInt(),
-                    0xFFFFFF00.toInt(),
-                    0xFF00FF00.toInt(),
-                    0xFF00FFFF.toInt(),
-                    0xFF0000FF.toInt(),
-                    0xFFFF00FF.toInt(),
-                    0xFFFF0000.toInt()
-                )
-            ).apply {
-                cornerRadius = dpF(4f)
-            }
-        }
-        root.addView(hueBar)
-
-        lateinit var hueSlider: Slider
-        lateinit var satSlider: Slider
-        lateinit var valSlider: Slider
-        lateinit var tvHueVal: TextView
-        lateinit var tvSatVal: TextView
-        lateinit var tvValVal: TextView
-
-        fun buildSliderRow(label: String, from: Float, to: Float, init: Float): Triple<LinearLayout, Slider, TextView> {
+        fun buildChannelRow(label: String, tintColor: Int, init: Int): Triple<LinearLayout, Slider, TextView> {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -156,22 +135,23 @@ object ColorPickerDialog {
             }
             val tvLabel = TextView(context).apply {
                 text = label
-                setTextColor(secondaryTextColor)
+                setTextColor(tintColor)
                 textSize = 13f
-                layoutParams = LinearLayout.LayoutParams(dp(56f), LinearLayout.LayoutParams.WRAP_CONTENT)
+                paint.isFakeBoldText = true
+                layoutParams = LinearLayout.LayoutParams(dp(44f), LinearLayout.LayoutParams.WRAP_CONTENT)
             }
             val slider = Slider(context).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                valueFrom = from
-                valueTo = to
+                valueFrom = 0f
+                valueTo = 255f
                 stepSize = 1f
-                value = init.roundToInt().toFloat().coerceIn(from, to)
+                value = init.coerceIn(0, 255).toFloat()
             }
             val tvVal = TextView(context).apply {
                 setTextColor(primaryTextColor)
                 textSize = 12f
                 gravity = Gravity.END
-                layoutParams = LinearLayout.LayoutParams(dp(44f), LinearLayout.LayoutParams.WRAP_CONTENT)
+                layoutParams = LinearLayout.LayoutParams(dp(52f), LinearLayout.LayoutParams.WRAP_CONTENT)
             }
             row.addView(tvLabel)
             row.addView(slider)
@@ -179,34 +159,33 @@ object ColorPickerDialog {
             return Triple(row, slider, tvVal)
         }
 
-        val (hueRow, hs, hVal) = buildSliderRow("色相 H", 0f, 360f, hsv[0])
-        val (satRow, ss, sVal) = buildSliderRow("饱和 S", 0f, 100f, hsv[1] * 100f)
-        val (valRow, vs, vVal) = buildSliderRow("明度 V", 0f, 100f, hsv[2] * 100f)
-        hueSlider = hs
-        satSlider = ss
-        valSlider = vs
-        tvHueVal = hVal
-        tvSatVal = sVal
-        tvValVal = vVal
+        val (rRow, sliderR, tvR) = buildChannelRow("R 红", 0xFFEF4444.toInt(), r)
+        val (gRow, sliderG, tvG) = buildChannelRow("G 绿", 0xFF22C55E.toInt(), g)
+        val (bRow, sliderB, tvB) = buildChannelRow("B 蓝", 0xFF38BDF8.toInt(), b)
+        val (aRow, sliderA, tvA) = buildChannelRow("A 透", secondaryTextColor, a)
 
-        root.addView(hueRow)
-        root.addView(satRow)
-        root.addView(valRow)
+        root.addView(rRow)
+        root.addView(gRow)
+        root.addView(bRow)
+        root.addView(aRow)
 
         fun updateVisuals(updateHexText: Boolean) {
-            currentColor = Color.HSVToColor(hsv)
+            currentColor = Color.argb(a, r, g, b)
             colorDot.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(currentColor)
                 setStroke(dp(2f), Color.WHITE)
             }
             previewLabel.setTextColor(currentColor)
-            tvHueVal.text = "${hsv[0].roundToInt()}°"
-            tvSatVal.text = "${(hsv[1] * 100f).roundToInt()}%"
-            tvValVal.text = "${(hsv[2] * 100f).roundToInt()}%"
+            val alphaPct = (a * 100f / 255f).roundToInt()
+            tvRgbaReadout.text = String.format(Locale.US, "rgba(%d, %d, %d, %.2f)", r, g, b, a / 255f)
+            tvR.text = "$r"
+            tvG.text = "$g"
+            tvB.text = "$b"
+            tvA.text = "$alphaPct%"
             if (updateHexText) {
                 syncing = true
-                val hex = formatHex(currentColor)
+                val hex = formatHexRgba(currentColor)
                 if (hexInput.text.toString() != hex) {
                     hexInput.setText(hex)
                     hexInput.setSelection(hex.length)
@@ -215,21 +194,27 @@ object ColorPickerDialog {
             }
         }
 
-        hueSlider.addOnChangeListener { _, value, fromUser ->
+        sliderR.addOnChangeListener { _, value, fromUser ->
             if (fromUser && !syncing) {
-                hsv[0] = value.coerceIn(0f, 360f)
+                r = value.roundToInt().coerceIn(0, 255)
                 updateVisuals(updateHexText = true)
             }
         }
-        satSlider.addOnChangeListener { _, value, fromUser ->
+        sliderG.addOnChangeListener { _, value, fromUser ->
             if (fromUser && !syncing) {
-                hsv[1] = (value / 100f).coerceIn(0f, 1f)
+                g = value.roundToInt().coerceIn(0, 255)
                 updateVisuals(updateHexText = true)
             }
         }
-        valSlider.addOnChangeListener { _, value, fromUser ->
+        sliderB.addOnChangeListener { _, value, fromUser ->
             if (fromUser && !syncing) {
-                hsv[2] = (value / 100f).coerceIn(0f, 1f)
+                b = value.roundToInt().coerceIn(0, 255)
+                updateVisuals(updateHexText = true)
+            }
+        }
+        sliderA.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !syncing) {
+                a = value.roundToInt().coerceIn(0, 255)
                 updateVisuals(updateHexText = true)
             }
         }
@@ -241,20 +226,24 @@ object ColorPickerDialog {
                 if (syncing) return
                 val raw = s?.toString()?.trim().orEmpty()
                 val normalized = if (raw.startsWith("#")) raw else "#$raw"
-                if (normalized.length == 7) {
+                if (normalized.length == 7 || normalized.length == 9) {
                     val parsed = runCatching { Color.parseColor(normalized) }.getOrNull() ?: return
-                    Color.colorToHSV(parsed, hsv)
+                    r = Color.red(parsed)
+                    g = Color.green(parsed)
+                    b = Color.blue(parsed)
+                    a = if (normalized.length == 9) Color.alpha(parsed) else 255
                     syncing = true
-                    hueSlider.value = hsv[0].roundToInt().toFloat().coerceIn(0f, 360f)
-                    satSlider.value = (hsv[1] * 100f).roundToInt().toFloat().coerceIn(0f, 100f)
-                    valSlider.value = (hsv[2] * 100f).roundToInt().toFloat().coerceIn(0f, 100f)
+                    sliderR.value = r.toFloat()
+                    sliderG.value = g.toFloat()
+                    sliderB.value = b.toFloat()
+                    sliderA.value = a.toFloat()
                     syncing = false
                     updateVisuals(updateHexText = false)
                 }
             }
         })
 
-        // 4. Quick color grid (2 rows x 6)
+        // 3. Quick swatch grid (2 rows x 6)
         val quickTitle = TextView(context).apply {
             text = "快捷色板"
             setTextColor(secondaryTextColor)
@@ -287,11 +276,15 @@ object ColorPickerDialog {
                         setStroke(dp(1.5f), strokeCardColor)
                     }
                     setOnClickListener {
-                        Color.colorToHSV(color, hsv)
+                        r = Color.red(color)
+                        g = Color.green(color)
+                        b = Color.blue(color)
+                        a = Color.alpha(color)
                         syncing = true
-                        hueSlider.value = hsv[0].roundToInt().toFloat().coerceIn(0f, 360f)
-                        satSlider.value = (hsv[1] * 100f).roundToInt().toFloat().coerceIn(0f, 100f)
-                        valSlider.value = (hsv[2] * 100f).roundToInt().toFloat().coerceIn(0f, 100f)
+                        sliderR.value = r.toFloat()
+                        sliderG.value = g.toFloat()
+                        sliderB.value = b.toFloat()
+                        sliderA.value = a.toFloat()
                         syncing = false
                         updateVisuals(updateHexText = true)
                     }
@@ -312,6 +305,18 @@ object ColorPickerDialog {
             .show()
     }
 
-    fun formatHex(color: Int): String =
-        String.format(Locale.US, "#%06X", color and 0x00FFFFFF)
+    fun formatHexRgba(color: Int): String {
+        val alpha = Color.alpha(color)
+        return if (alpha == 255) {
+            String.format(Locale.US, "#%06X", color and 0x00FFFFFF)
+        } else {
+            String.format(Locale.US, "#%08X", color)
+        }
+    }
+
+    fun formatShortRgbaBadge(color: Int): String {
+        val alphaPct = (Color.alpha(color) * 100f / 255f).roundToInt()
+        val rgb = String.format(Locale.US, "#%06X", color and 0x00FFFFFF)
+        return if (alphaPct >= 100) "RGBA $rgb" else "RGBA $rgb · $alphaPct%"
+    }
 }

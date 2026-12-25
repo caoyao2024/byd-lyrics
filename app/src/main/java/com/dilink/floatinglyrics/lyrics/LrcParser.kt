@@ -58,19 +58,31 @@ data class ParsedLyrics(
         return idx
     }
 
+    fun getDisplayWindow(
+        positionMs: Long,
+        userOffsetMs: Long = 0L,
+        leadTimeMs: Long = 0L,
+        maxLines: Int = 5
+    ): List<String> {
+        if (lines.isEmpty() || maxLines <= 0) return emptyList()
+        val idx = findActiveIndex(positionMs, userOffsetMs, leadTimeMs)
+        val start = if (idx < 0) 0 else idx
+        val endExclusive = minOf(lines.size, start + maxLines)
+        val result = ArrayList<String>(endExclusive - start)
+        for (i in start until endExclusive) {
+            result.add(lines[i].text)
+        }
+        return result
+    }
+
     fun getDisplayLines(
         positionMs: Long,
         userOffsetMs: Long = 0L,
         leadTimeMs: Long = 0L
     ): Pair<String, String> {
-        if (lines.isEmpty()) return "" to ""
-        val idx = findActiveIndex(positionMs, userOffsetMs, leadTimeMs)
-        if (idx < 0) {
-            return lines.first().text to (lines.getOrNull(1)?.text ?: "")
-        }
-        val current = lines[idx].text
-        val next = lines.getOrNull(idx + 1)?.text ?: ""
-        return current to next
+        val win = getDisplayWindow(positionMs, userOffsetMs, leadTimeMs, maxLines = 2)
+        if (win.isEmpty()) return "" to ""
+        return win[0] to (win.getOrNull(1) ?: "")
     }
 }
 

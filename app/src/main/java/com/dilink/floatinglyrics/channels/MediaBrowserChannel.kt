@@ -60,6 +60,8 @@ class MediaBrowserChannel(
         var callback: MediaController.Callback? = null,
         var connected: Boolean = false,
         var retriedWithHints: Boolean = false,
+        var retryCount: Int = 0,
+        var lastRetryElapsedMs: Long = 0L,
         var statusText: String = "连接中",
         var rootId: String = "",
         var lastEventSummary: String = ""
@@ -123,12 +125,24 @@ class MediaBrowserChannel(
                 discoverAndConnect()
                 return@post
             }
+            val now = SystemClock.elapsedRealtime()
             for (entry in entries.values) {
-                if (!entry.connected && !entry.browser.isConnected) {
-                    runCatching { entry.browser.connect() }
-                }
+                if (entry.connected || entry.browser.isConnected) continue
+                if (entry.retryCount >= MAX_AUTO_RETRIES) continue
+                val cooldownMs = RETRY_BASE_INTERVAL_MS * (entry.retryCount + 1)
+                if (now - entry.lastRetryElapsedMs < cooldownMs) continue
+                entry.retryCount++
+                entry.lastRetryElapsedMs = now
+                runCatching { entry.browser.connect() }
             }
         }
+    }
+
+    private fun isExcludedNonMusicPackage(pkg: String): Boolean {
+        val lower = pkg.lowercase()
+        if (pkg in preferredPackages) return false
+        if (lower.contains("bluetooth") || lower.contains("localmediaplayer")) return false
+        return NON_MUSIC_KEYWORDS.any { lower.contains(it) }
     }
 
     private fun discoverAndConnect() {
@@ -156,7 +170,11 @@ class MediaBrowserChannel(
                 staticNotes.add("$label ($shortName) [受限: exported=${info.exported}, perm=${info.permission}]")
                 continue
             }
-            if (entries.size >= 10) continue
+            if (isExcludedNonMusicPackage(info.packageName)) {
+                staticNotes.add("$label ($shortName) [已忽略非音乐服务]")
+                continue
+            }
+            if (entries.size >= 8) continue
             if (entries.containsKey(comp.flattenToShortString())) continue
             connectComponent(comp, label, useAutomotiveHints = false)
         }
@@ -514,6 +532,14 @@ class MediaBrowserChannel(
 
     companion object {
         private const val PERM_LUNA_BROWSE = "com.luna.player.permission.MEDIA_BROWSE"
+        private const val MAX_AUTO_RETRIES = 2
+        private const val RETRY_BASE_INTERVAL_MS = 45_000L
+        private val NON_MUSIC_KEYWORDS = listOf(
+            "video", "qqlive", "youku", "iqiyi", "bilibili", "douyin", "aweme", "kuaishou",
+            "telegram", "tencent.mm", "whatsapp", "wechat", "welink", "huawei.works",
+            "browser", "emmx", "chrome", "firefox", "taobao", "tmall", "etao", "jd.app",
+            "cmbchina", "alipay", "gallery", "mediaviewer", "trim.app", "qtl"
+        )
         private val TITLE_KEYS = listOf("title", "songName", "song_name", "track", "music_name", "musicName", "name")
         private val ARTIST_KEYS = listOf("artist", "singer", "singerName", "singer_name", "author", "artistName")
     }

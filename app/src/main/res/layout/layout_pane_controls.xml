@@ -5,161 +5,7 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <!-- 1. Font Size Control Card -->
-    <com.google.android.material.card.MaterialCardView
-        style="@style/CarCardStyle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="14dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="18dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="歌词字号与间距"
-                    android:textColor="@color/text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvFontSizeValue"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="28 sp"
-                    android:textColor="@color/accent_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnFontDecrease"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="52dp"
-                    android:layout_height="48dp"
-                    android:insetLeft="0dp"
-                    android:insetRight="0dp"
-                    android:padding="0dp"
-                    android:text="A-"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <com.google.android.material.slider.Slider
-                    android:id="@+id/sliderFontSize"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="8dp"
-                    android:layout_weight="1"
-                    android:stepSize="1"
-                    android:value="28"
-                    android:valueFrom="16"
-                    android:valueTo="52" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnFontIncrease"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="52dp"
-                    android:layout_height="48dp"
-                    android:insetLeft="0dp"
-                    android:insetRight="0dp"
-                    android:padding="0dp"
-                    android:text="A+"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Letter Spacing Slider (integer steps 0..40 -> 0.00..0.40 em) -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="68dp"
-                    android:layout_height="wrap_content"
-                    android:text="字间距"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.slider.Slider
-                    android:id="@+id/sliderLetterSpacing"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:stepSize="2"
-                    android:value="0"
-                    android:valueFrom="0"
-                    android:valueTo="40"
-                    app:tickVisible="false" />
-
-                <TextView
-                    android:id="@+id/tvLetterSpacingValue"
-                    android:layout_width="58dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:text="0.00 em"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- Line Spacing Slider (0..32 dp) -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="68dp"
-                    android:layout_height="wrap_content"
-                    android:text="行间距"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.slider.Slider
-                    android:id="@+id/sliderLineSpacing"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:stepSize="1"
-                    android:value="4"
-                    android:valueFrom="0"
-                    android:valueTo="32"
-                    app:tickVisible="false" />
-
-                <TextView
-                    android:id="@+id/tvLineSpacingValue"
-                    android:layout_width="58dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:text="4 dp"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
-            </LinearLayout>
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
-
-    <!-- 2. Floating Position & Lock Control Card -->
+    <!-- 1. Position, Typography, Spacing & Didixia Avoidance Card -->
     <com.google.android.material.card.MaterialCardView
         style="@style/CarCardStyle"
         android:layout_width="match_parent"
@@ -175,7 +21,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="悬浮位置调节"
+                android:text="位置、排版与避让"
                 android:textColor="@color/text_primary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
@@ -184,7 +30,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="解锁时可直接在车机平板上按住歌词拖动，也可用下方一键定位或滑块微调（横屏/竖屏位置独立记忆）。"
+                android:text="解锁时可直接按住悬浮歌词拖动（横竖屏独立记忆），或使用下方参数精细微调。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
@@ -199,7 +45,7 @@
                     android:id="@+id/btnPosTopCenter"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
                     android:paddingHorizontal="4dp"
                     android:text="顶部居中"
@@ -213,7 +59,7 @@
                     android:id="@+id/btnPosTopLeft"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
                     android:paddingHorizontal="4dp"
                     android:text="顶部偏左"
@@ -227,7 +73,7 @@
                     android:id="@+id/btnPosMiddle"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
                     android:paddingHorizontal="4dp"
                     android:text="屏幕中央"
@@ -241,7 +87,7 @@
                     android:id="@+id/btnPosBottom"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
                     android:paddingHorizontal="4dp"
                     android:text="底部上方"
@@ -252,12 +98,12 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="86dp"
+                    android:layout_width="78dp"
                     android:layout_height="wrap_content"
                     android:text="水平位置 X"
                     android:textColor="@color/text_secondary"
@@ -275,7 +121,7 @@
 
                 <TextView
                     android:id="@+id/tvPosXValue"
-                    android:layout_width="44dp"
+                    android:layout_width="54dp"
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:text="50%"
@@ -291,7 +137,7 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="86dp"
+                    android:layout_width="78dp"
                     android:layout_height="wrap_content"
                     android:text="垂直位置 Y"
                     android:textColor="@color/text_secondary"
@@ -309,7 +155,7 @@
 
                 <TextView
                     android:id="@+id/tvPosYValue"
-                    android:layout_width="44dp"
+                    android:layout_width="54dp"
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:text="8%"
@@ -325,7 +171,7 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="86dp"
+                    android:layout_width="78dp"
                     android:layout_height="wrap_content"
                     android:text="悬浮条宽度"
                     android:textColor="@color/text_secondary"
@@ -343,7 +189,7 @@
 
                 <TextView
                     android:id="@+id/tvWidthValue"
-                    android:layout_width="44dp"
+                    android:layout_width="54dp"
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:text="74%"
@@ -355,7 +201,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -376,7 +222,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="行车安全推荐：锁定后点击歌词区域将直接穿透操作下方导航"
+                        android:text="锁定后点击歌词区域直接穿透操作下方导航"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -384,24 +230,269 @@
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchLockPosition"
                     android:layout_width="wrap_content"
-                    android:layout_height="48dp" />
+                    android:layout_height="46dp" />
             </LinearLayout>
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
 
-    <!-- 2.5. Didixia Voice Avatar Avoidance Card -->
-    <com.google.android.material.card.MaterialCardView
-        style="@style/CarCardStyle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="14dp">
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="12dp"
+                android:background="@color/stroke_card" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="18dp">
+            <!-- Multi-Line Count Selector (1-5 lines) -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="歌词显示行数（1 – 5 行）"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
 
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/toggleLineCount"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnLines1"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:paddingHorizontal="2dp"
+                    android:text="1行"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnLines2"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:paddingHorizontal="2dp"
+                    android:text="2行"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnLines3"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:paddingHorizontal="2dp"
+                    android:text="3行"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnLines4"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:paddingHorizontal="2dp"
+                    android:text="4行"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnLines5"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:paddingHorizontal="2dp"
+                    android:text="5行"
+                    android:textSize="12sp" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <!-- Primary Lyric Font Size -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="歌词字号"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/tvFontSizeValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="28 sp"
+                    android:textColor="@color/accent_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnFontDecrease"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="48dp"
+                    android:layout_height="44dp"
+                    android:insetLeft="0dp"
+                    android:insetRight="0dp"
+                    android:padding="0dp"
+                    android:text="A-"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderFontSize"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="8dp"
+                    android:layout_weight="1"
+                    android:stepSize="1"
+                    android:value="28"
+                    android:valueFrom="16"
+                    android:valueTo="52" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnFontIncrease"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="48dp"
+                    android:layout_height="44dp"
+                    android:insetLeft="0dp"
+                    android:insetRight="0dp"
+                    android:padding="0dp"
+                    android:text="A+"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Letter Spacing -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="78dp"
+                    android:layout_height="wrap_content"
+                    android:text="字间距"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderLetterSpacing"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="2"
+                    android:value="0"
+                    android:valueFrom="0"
+                    android:valueTo="40" />
+
+                <TextView
+                    android:id="@+id/tvLetterSpacingValue"
+                    android:layout_width="58dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:text="0.00 em"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- Line Spacing -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="78dp"
+                    android:layout_height="wrap_content"
+                    android:text="行间距"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderLineSpacing"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1"
+                    android:value="4"
+                    android:valueFrom="0"
+                    android:valueTo="32" />
+
+                <TextView
+                    android:id="@+id/tvLineSpacingValue"
+                    android:layout_width="58dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:text="4 dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- Text Alignment -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="文本对齐方式"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/toggleGravity"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnGravityLeft"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:text="居左" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnGravityCenter"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:text="居中" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnGravityRight"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:text="居右" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="12dp"
+                android:background="@color/stroke_card" />
+
+            <!-- Didixia First-Row Avoidance -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -419,14 +510,14 @@
                         android:layout_height="wrap_content"
                         android:text="迪迪虾避让（悬浮窗首行留白）"
                         android:textColor="@color/text_primary"
-                        android:textSize="16sp"
+                        android:textSize="14sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="自动避让悬浮窗最顶部一行（开歌名时避让歌名行，关歌名时避让首行歌词）"
+                        android:text="自动避让悬浮窗最顶部一行（开歌名避让歌名行，关歌名避让首行歌词）"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -434,18 +525,17 @@
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchDidixiaAvoid"
                     android:layout_width="wrap_content"
-                    android:layout_height="48dp" />
+                    android:layout_height="46dp" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/didixiaOptionsContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="8dp"
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <!-- Gap Center Offset Slider (-400..400 dp, step 5) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -453,7 +543,7 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:layout_width="68dp"
+                        android:layout_width="78dp"
                         android:layout_height="wrap_content"
                         android:text="留白偏移"
                         android:textColor="@color/text_secondary"
@@ -467,12 +557,11 @@
                         android:stepSize="5"
                         android:value="0"
                         android:valueFrom="-400"
-                        android:valueTo="400"
-                        app:tickVisible="false" />
+                        android:valueTo="400" />
 
                     <TextView
                         android:id="@+id/tvDidixiaOffsetValue"
-                        android:layout_width="62dp"
+                        android:layout_width="58dp"
                         android:layout_height="wrap_content"
                         android:gravity="end"
                         android:text="0 dp"
@@ -480,7 +569,6 @@
                         android:textSize="13sp" />
                 </LinearLayout>
 
-                <!-- Quick Offset Nudge Buttons -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -491,7 +579,7 @@
                         android:id="@+id/btnDidixiaOffsetLeft"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
+                        android:layout_height="40dp"
                         android:layout_weight="1"
                         android:paddingHorizontal="4dp"
                         android:text="左移 -5dp"
@@ -505,7 +593,7 @@
                         android:id="@+id/btnDidixiaOffsetReset"
                         style="@style/Widget.Material3.Button.TonalButton"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
+                        android:layout_height="40dp"
                         android:layout_weight="1"
                         android:paddingHorizontal="4dp"
                         android:text="居中 0dp"
@@ -519,14 +607,13 @@
                         android:id="@+id/btnDidixiaOffsetRight"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
+                        android:layout_height="40dp"
                         android:layout_weight="1"
                         android:paddingHorizontal="4dp"
                         android:text="右移 +5dp"
                         android:textSize="12sp" />
                 </LinearLayout>
 
-                <!-- Gap Width Slider (32..200 dp, step 4) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -535,7 +622,7 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:layout_width="68dp"
+                        android:layout_width="78dp"
                         android:layout_height="wrap_content"
                         android:text="留白宽度"
                         android:textColor="@color/text_secondary"
@@ -549,12 +636,11 @@
                         android:stepSize="4"
                         android:value="72"
                         android:valueFrom="32"
-                        android:valueTo="200"
-                        app:tickVisible="false" />
+                        android:valueTo="200" />
 
                     <TextView
                         android:id="@+id/tvDidixiaGapWidthValue"
-                        android:layout_width="62dp"
+                        android:layout_width="58dp"
                         android:layout_height="wrap_content"
                         android:gravity="end"
                         android:text="72 dp"
@@ -566,16 +652,16 @@
                     android:id="@+id/tvDidixiaHint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="4dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="当前留白约 2.6 个汉字宽度（偏移基于悬浮框水平中心）· 示例：我是歌词我（留白）是歌词我是歌词"
+                    android:text="当前避让目标：顶部歌名行 · 留白约 2.6 个汉字宽"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- 3. Visual Style Card -->
+    <!-- 2. Colors, Song Header Style, Text Stroke & Background Card -->
     <com.google.android.material.card.MaterialCardView
         style="@style/CarCardStyle"
         android:layout_width="match_parent"
@@ -591,7 +677,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="显示样式定制"
+                android:text="颜色、歌名样式与描边"
                 android:textColor="@color/text_primary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
@@ -619,7 +705,7 @@
                     android:orientation="horizontal" />
             </HorizontalScrollView>
 
-            <!-- Primary Active Lyric Color -->
+            <!-- Primary Active Lyric RGBA Color -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -639,13 +725,13 @@
                     android:id="@+id/btnPickPrimaryColor"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="34dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
                     android:paddingHorizontal="12dp"
-                    android:text="调色板 #FFFFFF"
-                    android:textSize="12sp" />
+                    android:text="RGBA #FFFFFF"
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <HorizontalScrollView
@@ -663,7 +749,7 @@
                     android:paddingVertical="3dp" />
             </HorizontalScrollView>
 
-            <!-- Secondary Upcoming Lyric Color -->
+            <!-- Secondary Upcoming Lyric RGBA Color -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -675,7 +761,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="待播放歌词颜色（下句预告）"
+                    android:text="待播放歌词颜色（2–5 行）"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
 
@@ -683,13 +769,13 @@
                     android:id="@+id/btnPickSecondaryColor"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="34dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
                     android:paddingHorizontal="12dp"
-                    android:text="调色板 #BAE6FD"
-                    android:textSize="12sp" />
+                    android:text="RGBA #BAE6FD"
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <HorizontalScrollView
@@ -707,105 +793,13 @@
                     android:paddingVertical="3dp" />
             </HorizontalScrollView>
 
-            <!-- Alignment -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:text="文本对齐方式"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
-
-            <com.google.android.material.button.MaterialButtonToggleGroup
-                android:id="@+id/toggleGravity"
+            <View
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                app:selectionRequired="true"
-                app:singleSelection="true">
+                android:layout_height="1dp"
+                android:layout_marginVertical="12dp"
+                android:background="@color/stroke_card" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnGravityLeft"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_weight="1"
-                    android:text="居左" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnGravityCenter"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_weight="1"
-                    android:text="居中" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnGravityRight"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_weight="1"
-                    android:text="居右" />
-            </com.google.android.material.button.MaterialButtonToggleGroup>
-
-            <!-- Background Opacity -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="96dp"
-                    android:layout_height="wrap_content"
-                    android:text="背景透明度"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.slider.Slider
-                    android:id="@+id/sliderBgAlpha"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:stepSize="1"
-                    android:value="52"
-                    android:valueFrom="0"
-                    android:valueTo="85" />
-
-                <TextView
-                    android:id="@+id/tvBgAlphaValue"
-                    android:layout_width="44dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:text="52%"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- Switches -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="双行显示（当前句 + 下一句预告）"
-                    android:textColor="@color/text_primary"
-                    android:textSize="14sp" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchTwoLine"
-                    android:layout_width="wrap_content"
-                    android:layout_height="46dp" />
-            </LinearLayout>
-
+            <!-- Song Title & Artist Header Customization -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -818,7 +812,8 @@
                     android:layout_weight="1"
                     android:text="顶部显示歌名与歌手"
                     android:textColor="@color/text_primary"
-                    android:textSize="14sp" />
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchShowSongInfo"
@@ -826,6 +821,117 @@
                     android:layout_height="46dp" />
             </LinearLayout>
 
+            <LinearLayout
+                android:id="@+id/headerOptionsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="78dp"
+                        android:layout_height="wrap_content"
+                        android:text="歌名字号"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/sliderHeaderFontSize"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:stepSize="1"
+                        android:value="14"
+                        android:valueFrom="10"
+                        android:valueTo="28" />
+
+                    <TextView
+                        android:id="@+id/tvHeaderFontSizeValue"
+                        android:layout_width="54dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:text="14 sp"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="歌名与歌手文字加粗"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switchHeaderBold"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="歌名与歌手颜色"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPickHeaderColor"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="12dp"
+                        android:text="RGBA #FFFFFF · 80%"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/headerColorSwatchRow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingVertical="3dp" />
+                </HorizontalScrollView>
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="12dp"
+                android:background="@color/stroke_card" />
+
+            <!-- Text Outer Stroke -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -838,7 +944,8 @@
                     android:layout_weight="1"
                     android:text="文本外描边（日间强光清晰可读）"
                     android:textColor="@color/text_primary"
-                    android:textSize="14sp" />
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchStroke"
@@ -846,12 +953,11 @@
                     android:layout_height="46dp" />
             </LinearLayout>
 
-            <!-- Customizable Text Stroke Options -->
             <LinearLayout
                 android:id="@+id/strokeOptionsContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="4dp"
                 android:orientation="vertical">
 
                 <LinearLayout
@@ -861,7 +967,7 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:layout_width="86dp"
+                        android:layout_width="78dp"
                         android:layout_height="wrap_content"
                         android:text="描边粗细"
                         android:textColor="@color/text_secondary"
@@ -879,7 +985,7 @@
 
                     <TextView
                         android:id="@+id/tvStrokeWidthValue"
-                        android:layout_width="52dp"
+                        android:layout_width="54dp"
                         android:layout_height="wrap_content"
                         android:gravity="end"
                         android:text="2.5 dp"
@@ -890,7 +996,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="6dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -906,13 +1012,13 @@
                         android:id="@+id/btnPickStrokeColor"
                         style="@style/Widget.Material3.Button.TonalButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
+                        android:layout_height="34dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
                         android:paddingHorizontal="12dp"
-                        android:text="调色板 #000000"
-                        android:textSize="12sp" />
+                        android:text="RGBA #000000"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <HorizontalScrollView
@@ -929,6 +1035,187 @@
                         android:orientation="horizontal"
                         android:paddingVertical="3dp" />
                 </HorizontalScrollView>
+            </LinearLayout>
+
+            <!-- Background Opacity -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="78dp"
+                    android:layout_height="wrap_content"
+                    android:text="背景透明度"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderBgAlpha"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1"
+                    android:value="52"
+                    android:valueFrom="0"
+                    android:valueTo="85" />
+
+                <TextView
+                    android:id="@+id/tvBgAlphaValue"
+                    android:layout_width="54dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:text="52%"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- 3. Popular Lyric Transition Effects Card -->
+    <com.google.android.material.card.MaterialCardView
+        style="@style/CarCardStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="14dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="18dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="歌词切换特效"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="精选 6 款轻量硬件加速动效，车机 60fps 流畅不卡顿"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPreviewEffect"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="试看特效"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnEffectNone"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:paddingHorizontal="4dp"
+                    android:text="无特效"
+                    android:textSize="12sp" />
+
+                <Space
+                    android:layout_width="6dp"
+                    android:layout_height="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnEffectFade"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:paddingHorizontal="4dp"
+                    android:text="柔和淡入"
+                    android:textSize="12sp" />
+
+                <Space
+                    android:layout_width="6dp"
+                    android:layout_height="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnEffectSlideUp"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:paddingHorizontal="4dp"
+                    android:text="上滑滚屏"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnEffectScalePop"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:paddingHorizontal="4dp"
+                    android:text="弹性聚焦"
+                    android:textSize="12sp" />
+
+                <Space
+                    android:layout_width="6dp"
+                    android:layout_height="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnEffectGlide"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:paddingHorizontal="4dp"
+                    android:text="流光侧滑"
+                    android:textSize="12sp" />
+
+                <Space
+                    android:layout_width="6dp"
+                    android:layout_height="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnEffectTypewriter"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:paddingHorizontal="4dp"
+                    android:text="逐字打字机"
+                    android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>

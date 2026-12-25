@@ -36,7 +36,7 @@
         android:textSize="28sp"
         android:textStyle="bold" />
 
-    <!-- Secondary upcoming lyric line (two-line mode) -->
+    <!-- Upcoming lyric lines (2nd to 5th row in multi-line mode) -->
     <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
         android:id="@+id/tvSecondaryLyric"
         android:layout_width="match_parent"
@@ -47,8 +47,50 @@
         android:maxLines="1"
         android:paddingHorizontal="4dp"
         android:paddingVertical="2dp"
-        android:textColor="#B8E2F4FF"
+        android:textColor="#FFBAE6FD"
         android:textSize="19sp"
+        android:visibility="gone" />
+
+    <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+        android:id="@+id/tvSecondaryLyric2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:gravity="center_horizontal"
+        android:maxLines="1"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="2dp"
+        android:textColor="#D9BAE6FD"
+        android:textSize="18sp"
+        android:visibility="gone" />
+
+    <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+        android:id="@+id/tvSecondaryLyric3"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:gravity="center_horizontal"
+        android:maxLines="1"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="2dp"
+        android:textColor="#B3BAE6FD"
+        android:textSize="17sp"
+        android:visibility="gone" />
+
+    <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+        android:id="@+id/tvSecondaryLyric4"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:gravity="center_horizontal"
+        android:maxLines="1"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="2dp"
+        android:textColor="#8CBAE6FD"
+        android:textSize="16sp"
         android:visibility="gone" />
 
     <!-- Quick floating action bar (shown on tap when unlocked, auto-hides in 3.5s) -->

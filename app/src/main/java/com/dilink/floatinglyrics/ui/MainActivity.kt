@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -55,7 +56,11 @@ class MainActivity : AppCompatActivity() {
     private val dualPresetViews = mutableListOf<Pair<com.dilink.floatinglyrics.data.DualColorPreset, View>>()
     private val swatchViews = mutableListOf<Pair<Int, View>>()
     private val secondarySwatchViews = mutableListOf<Pair<Int, View>>()
+    private val headerSwatchViews = mutableListOf<Pair<Int, View>>()
     private val strokeSwatchViews = mutableListOf<Pair<Int, View>>()
+    private var effectButtons: List<Pair<Int, com.google.android.material.button.MaterialButton>> = emptyList()
+    private var lastPreviewBgAlpha = -1
+    private var lastPreviewPrimaryText = ""
     private var pendingLocalScan = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -85,6 +90,7 @@ class MainActivity : AppCompatActivity() {
         setupDualColorPresets()
         setupColorSwatches()
         setupSecondaryColorSwatches()
+        setupHeaderColorSwatches()
         setupStrokeColorSwatches()
         bindInteractions()
         observeState()
@@ -224,6 +230,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupHeaderColorSwatches() {
+        val row = binding.paneControls.headerColorSwatchRow
+        row.removeAllViews()
+        headerSwatchViews.clear()
+
+        val sizePx = dpToPx(38f).roundToInt()
+        val marginEndPx = dpToPx(10f).roundToInt()
+
+        for (color in LyricsConfig.PRESET_COLORS) {
+            val v = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
+                    marginEnd = marginEndPx
+                }
+                setOnClickListener {
+                    LyricsPrefs.update { cfg ->
+                        // Preserve current header alpha when clicking an RGB preset swatch
+                        val curAlpha = Color.alpha(cfg.headerTextColor).coerceAtLeast(160)
+                        val argb = Color.argb(curAlpha, Color.red(color), Color.green(color), Color.blue(color))
+                        cfg.copy(headerTextColor = argb)
+                    }
+                }
+            }
+            row.addView(v)
+            headerSwatchViews.add(color to v)
+        }
+    }
+
     private fun setupStrokeColorSwatches() {
         val row = binding.paneControls.strokeColorSwatchRow
         row.removeAllViews()
@@ -271,6 +304,24 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateSecondaryColorSwatchSelection(selectedColor: Int) {
         updateSwatchListSelection(secondarySwatchViews, selectedColor)
+    }
+
+    private fun updateHeaderColorSwatchSelection(selectedColor: Int) {
+        updateSwatchListSelection(headerSwatchViews, selectedColor)
+    }
+
+    private fun updateEffectButtonSelection(selectedEffect: Int) {
+        val accent = ContextCompat.getColor(this, R.color.accent_primary)
+        val onPrimary = ContextCompat.getColor(this, R.color.accent_on_primary)
+        val textPrimary = ContextCompat.getColor(this, R.color.text_primary)
+        val strokeColor = ContextCompat.getColor(this, R.color.stroke_card)
+
+        effectButtons.forEach { (effectId, btn) ->
+            val selected = effectId == selectedEffect
+            btn.setBackgroundColor(if (selected) accent else Color.TRANSPARENT)
+            btn.setTextColor(if (selected) onPrimary else textPrimary)
+            btn.strokeColor = android.content.res.ColorStateList.valueOf(if (selected) accent else strokeColor)
+        }
     }
 
     private fun updateStrokeColorSwatchSelection(selectedColor: Int) {
@@ -485,12 +536,26 @@ class MainActivity : AppCompatActivity() {
             ).show()
         }
 
-        // Custom color pickers (primary, secondary, stroke)
+        // Multi-line count (1-5 lines)
+        ctrl.toggleLineCount.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked || isUpdatingUi) return@addOnButtonCheckedListener
+            val count = when (checkedId) {
+                R.id.btnLines1 -> 1
+                R.id.btnLines2 -> 2
+                R.id.btnLines3 -> 3
+                R.id.btnLines4 -> 4
+                R.id.btnLines5 -> 5
+                else -> 2
+            }
+            LyricsPrefs.update { it.copy(lyricLineCount = count) }
+        }
+
+        // Custom RGBA color pickers (primary, secondary, header, stroke)
         ctrl.btnPickPrimaryColor.setOnClickListener {
             val cur = LyricsPrefs.config.value.textColor
             ColorPickerDialog.show(
                 context = this,
-                title = "自定义当前播放歌词颜色",
+                title = "当前播放歌词颜色 (RGBA)",
                 initialColor = cur,
                 sampleText = "当前播放歌词效果预览"
             ) { picked ->
@@ -501,18 +566,29 @@ class MainActivity : AppCompatActivity() {
             val cur = LyricsPrefs.config.value.secondaryTextColor
             ColorPickerDialog.show(
                 context = this,
-                title = "自定义待播放歌词颜色",
+                title = "待播放歌词颜色 (RGBA)",
                 initialColor = cur,
                 sampleText = "下一句待播放歌词预告效果"
             ) { picked ->
                 LyricsPrefs.update { it.copy(secondaryTextColor = picked) }
             }
         }
+        ctrl.btnPickHeaderColor.setOnClickListener {
+            val cur = LyricsPrefs.config.value.headerTextColor
+            ColorPickerDialog.show(
+                context = this,
+                title = "歌名与歌手颜色 (RGBA)",
+                initialColor = cur,
+                sampleText = "♪ 歌名与歌手标题预览"
+            ) { picked ->
+                LyricsPrefs.update { it.copy(headerTextColor = picked) }
+            }
+        }
         ctrl.btnPickStrokeColor.setOnClickListener {
             val cur = LyricsPrefs.config.value.strokeColor
             ColorPickerDialog.show(
                 context = this,
-                title = "自定义文本外描边颜色",
+                title = "文本外描边颜色 (RGBA)",
                 initialColor = cur,
                 sampleText = "外描边色彩预览"
             ) { picked ->
@@ -520,7 +596,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Style & Text Stroke controls
+        // Style, Header & Text Stroke controls
         ctrl.toggleGravity.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked || isUpdatingUi) return@addOnButtonCheckedListener
             val gravity = when (checkedId) {
@@ -537,11 +613,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        ctrl.switchTwoLine.setOnCheckedChangeListener { _, isChecked ->
-            if (!isUpdatingUi) LyricsPrefs.update { it.copy(twoLineMode = isChecked) }
-        }
         ctrl.switchShowSongInfo.setOnCheckedChangeListener { _, isChecked ->
             if (!isUpdatingUi) LyricsPrefs.update { it.copy(showSongInfo = isChecked) }
+        }
+        ctrl.sliderHeaderFontSize.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                LyricsPrefs.update { it.copy(headerFontSizeSp = value) }
+            }
+        }
+        ctrl.switchHeaderBold.setOnCheckedChangeListener { _, isChecked ->
+            if (!isUpdatingUi) LyricsPrefs.update { it.copy(headerBold = isChecked) }
         }
         ctrl.switchStroke.setOnCheckedChangeListener { _, isChecked ->
             if (!isUpdatingUi) LyricsPrefs.update { it.copy(strokeEnabled = isChecked) }
@@ -550,6 +631,25 @@ class MainActivity : AppCompatActivity() {
             if (fromUser) {
                 LyricsPrefs.update { it.copy(strokeWidthDp = value) }
             }
+        }
+
+        // 6 Popular Lyric Transition Effects
+        effectButtons = listOf(
+            LyricsConfig.EFFECT_NONE to ctrl.btnEffectNone,
+            LyricsConfig.EFFECT_FADE to ctrl.btnEffectFade,
+            LyricsConfig.EFFECT_SLIDE_UP to ctrl.btnEffectSlideUp,
+            LyricsConfig.EFFECT_SCALE_POP to ctrl.btnEffectScalePop,
+            LyricsConfig.EFFECT_GLIDE_HORIZONTAL to ctrl.btnEffectGlide,
+            LyricsConfig.EFFECT_TYPEWRITER to ctrl.btnEffectTypewriter
+        )
+        effectButtons.forEach { (effectId, btn) ->
+            btn.setOnClickListener {
+                LyricsPrefs.update { it.copy(lyricTransitionEffect = effectId) }
+                triggerPreviewEffectDemo(effectId)
+            }
+        }
+        ctrl.btnPreviewEffect.setOnClickListener {
+            triggerPreviewEffectDemo(LyricsPrefs.config.value.lyricTransitionEffect)
         }
 
         // BYD DiLink settings
@@ -701,8 +801,21 @@ class MainActivity : AppCompatActivity() {
         updateDualPresetSelection(cfg.textColor, cfg.secondaryTextColor)
         updateColorSwatchSelection(cfg.textColor)
         updateSecondaryColorSwatchSelection(cfg.secondaryTextColor)
-        ctrl.btnPickPrimaryColor.text = "调色板 ${ColorPickerDialog.formatHex(cfg.textColor)}"
-        ctrl.btnPickSecondaryColor.text = "调色板 ${ColorPickerDialog.formatHex(cfg.secondaryTextColor)}"
+        updateHeaderColorSwatchSelection(cfg.headerTextColor)
+        ctrl.btnPickPrimaryColor.text = ColorPickerDialog.formatShortRgbaBadge(cfg.textColor)
+        ctrl.btnPickSecondaryColor.text = ColorPickerDialog.formatShortRgbaBadge(cfg.secondaryTextColor)
+        ctrl.btnPickHeaderColor.text = ColorPickerDialog.formatShortRgbaBadge(cfg.headerTextColor)
+
+        val lineBtnId = when (cfg.lyricLineCount) {
+            1 -> R.id.btnLines1
+            2 -> R.id.btnLines2
+            3 -> R.id.btnLines3
+            4 -> R.id.btnLines4
+            else -> R.id.btnLines5
+        }
+        if (ctrl.toggleLineCount.checkedButtonId != lineBtnId) {
+            ctrl.toggleLineCount.check(lineBtnId)
+        }
 
         val gravBtnId = when (cfg.textGravity) {
             LyricsConfig.GRAVITY_LEFT -> R.id.btnGravityLeft
@@ -715,8 +828,15 @@ class MainActivity : AppCompatActivity() {
 
         ctrl.sliderBgAlpha.value = cfg.bgAlphaPercent.toFloat().coerceIn(0f, 85f)
         ctrl.tvBgAlphaValue.text = "${cfg.bgAlphaPercent}%"
-        ctrl.switchTwoLine.isChecked = cfg.twoLineMode
+
+        // Song header style sync
         ctrl.switchShowSongInfo.isChecked = cfg.showSongInfo
+        ctrl.headerOptionsContainer.visibility = if (cfg.showSongInfo) View.VISIBLE else View.GONE
+        val headerSp = cfg.headerFontSizeSp.roundToInt()
+            .coerceIn(LyricsConfig.MIN_HEADER_FONT_SP.toInt(), LyricsConfig.MAX_HEADER_FONT_SP.toInt())
+        ctrl.sliderHeaderFontSize.value = headerSp.toFloat()
+        ctrl.tvHeaderFontSizeValue.text = "$headerSp sp"
+        ctrl.switchHeaderBold.isChecked = cfg.headerBold
 
         // Text stroke config sync (snap to exact 0.5f step so Material Slider never throws)
         ctrl.switchStroke.isChecked = cfg.strokeEnabled
@@ -726,7 +846,9 @@ class MainActivity : AppCompatActivity() {
         ctrl.sliderStrokeWidth.value = snappedStroke
         ctrl.tvStrokeWidthValue.text = String.format(Locale.US, "%.1f dp", snappedStroke)
         updateStrokeColorSwatchSelection(cfg.strokeColor)
-        ctrl.btnPickStrokeColor.text = "调色板 ${ColorPickerDialog.formatHex(cfg.strokeColor)}"
+        ctrl.btnPickStrokeColor.text = ColorPickerDialog.formatShortRgbaBadge(cfg.strokeColor)
+
+        updateEffectButtonSelection(cfg.lyricTransitionEffect)
 
         val themeBtnId = when (cfg.themeMode) {
             LyricsConfig.THEME_DARK -> R.id.btnThemeDark
@@ -743,6 +865,18 @@ class MainActivity : AppCompatActivity() {
         ctrl.switchKeepAlive.isChecked = cfg.keepAliveEnabled
         ctrl.switchOnlineLyrics.isChecked = cfg.onlineLyricsEnabled
         isUpdatingUi = false
+    }
+
+    private fun triggerPreviewEffectDemo(effect: Int) {
+        val status = binding.paneStatus
+        val currentText = status.tvPreviewPrimary.text?.toString().orEmpty()
+            .ifBlank { "比亚迪车机平板悬浮歌词预览" }
+        LyricTransitionAnimator.applyPrimaryTransition(
+            view = status.tvPreviewPrimary,
+            newText = currentText,
+            effect = effect,
+            animateNow = true
+        )
     }
 
     private fun updatePreviewDidixiaMetrics(cfg: LyricsConfig) {
@@ -795,7 +929,9 @@ class MainActivity : AppCompatActivity() {
             strokeEnabled = cfg.strokeEnabled
             strokeColor = cfg.strokeColor
             strokeWidthPx = baseStrokePx * 0.65f
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, (cfg.fontSizeSp * 0.45f).coerceIn(10f, 16f))
+            setTextColor(cfg.headerTextColor)
+            typeface = if (cfg.headerBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, (cfg.headerFontSizeSp * previewScale).coerceIn(9f, 24f))
             text = state.songHeader.ifBlank { "♪ 比亚迪车机自带音乐 · 顶部歌名行" }
         }
 
@@ -818,40 +954,79 @@ class MainActivity : AppCompatActivity() {
             strokeWidthPx = baseStrokePx
             setTextColor(cfg.textColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, (cfg.fontSizeSp * previewScale).coerceIn(14f, 36f))
-            if (text.toString() != targetPreviewText) {
-                text = targetPreviewText
+            if (targetPreviewText != lastPreviewPrimaryText) {
+                val hadPrev = lastPreviewPrimaryText.isNotEmpty()
+                lastPreviewPrimaryText = targetPreviewText
+                LyricTransitionAnimator.applyPrimaryTransition(
+                    view = this,
+                    newText = targetPreviewText,
+                    effect = cfg.lyricTransitionEffect,
+                    animateNow = hadPrev
+                )
             }
         }
 
         updatePreviewDidixiaMetrics(cfg)
 
-        status.tvPreviewSecondary.apply {
-            visibility = if (cfg.twoLineMode) View.VISIBLE else View.GONE
-            this.gravity = gravity
-            letterSpacing = cfg.letterSpacingEm
-            (layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+        val previewUpcomingViews = listOf(
+            status.tvPreviewSecondary,
+            status.tvPreviewSecondary2,
+            status.tvPreviewSecondary3,
+            status.tvPreviewSecondary4
+        )
+        val previewFallbacks = listOf(
+            "下一句歌词自动预告 · 支持自由拖动",
+            "第三行歌词预览 · 支持 1-5 行展示",
+            "第四行歌词预览 · 渐变透明层次感",
+            "第五行歌词预览 · 行车一眼全掌握"
+        )
+        val maxUpcoming = (cfg.lyricLineCount - 1).coerceIn(0, previewUpcomingViews.size)
+        val baseSecSp = (cfg.fontSizeSp * previewScale * 0.70f).coerceIn(11f, 24f)
+        val baseSecAlpha = Color.alpha(cfg.secondaryTextColor)
+        val baseSecR = Color.red(cfg.secondaryTextColor)
+        val baseSecG = Color.green(cfg.secondaryTextColor)
+        val baseSecB = Color.blue(cfg.secondaryTextColor)
+        val alphaSteps = floatArrayOf(1.00f, 0.85f, 0.70f, 0.55f)
+        val sizeSteps = floatArrayOf(1.00f, 0.94f, 0.88f, 0.84f)
+
+        previewUpcomingViews.forEachIndexed { idx, tv ->
+            val visible = idx < maxUpcoming
+            tv.visibility = if (visible) View.VISIBLE else View.GONE
+            if (!visible) return@forEachIndexed
+            tv.gravity = gravity
+            tv.letterSpacing = cfg.letterSpacingEm
+            (tv.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
                 if (lp.topMargin != secondaryTopMarginPx) {
                     lp.topMargin = secondaryTopMarginPx
-                    layoutParams = lp
+                    tv.layoutParams = lp
                 }
             }
-            strokeEnabled = cfg.strokeEnabled
-            strokeColor = cfg.strokeColor
-            strokeWidthPx = baseStrokePx * 0.80f
-            setTextColor(cfg.secondaryTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, (cfg.fontSizeSp * previewScale * 0.70f).coerceIn(12f, 24f))
-            text = state.secondaryLine.ifBlank { "下一句歌词预告 · 拖动可调整位置" }
+            tv.strokeEnabled = cfg.strokeEnabled
+            tv.strokeColor = cfg.strokeColor
+            tv.strokeWidthPx = baseStrokePx * 0.80f
+            val steppedAlpha = (baseSecAlpha * alphaSteps[idx]).roundToInt().coerceIn(0, 255)
+            tv.setTextColor(Color.argb(steppedAlpha, baseSecR, baseSecG, baseSecB))
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, (baseSecSp * sizeSteps[idx]).coerceIn(10f, 24f))
+            val lineText = state.upcomingLines.getOrNull(idx)
+                ?.takeIf { it.isNotBlank() }
+                ?: if (idx == 0 && state.secondaryLine.isNotBlank()) state.secondaryLine else previewFallbacks[idx]
+            if (tv.text.toString() != lineText) {
+                tv.text = lineText
+            }
         }
 
-        status.previewPill.background = if (cfg.bgAlphaPercent <= 0) {
-            null
-        } else {
-            val alpha = (cfg.bgAlphaPercent * 255 / 100f).roundToInt().coerceIn(0, 230)
-            GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpToPx(16f)
-                setColor(Color.argb(alpha, 12, 18, 32))
-                setStroke(1, Color.argb((alpha * 0.35f).roundToInt(), 255, 255, 255))
+        if (lastPreviewBgAlpha != cfg.bgAlphaPercent) {
+            lastPreviewBgAlpha = cfg.bgAlphaPercent
+            status.previewPill.background = if (cfg.bgAlphaPercent <= 0) {
+                null
+            } else {
+                val alpha = (cfg.bgAlphaPercent * 255 / 100f).roundToInt().coerceIn(0, 230)
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dpToPx(16f)
+                    setColor(Color.argb(alpha, 12, 18, 32))
+                    setStroke(1, Color.argb((alpha * 0.35f).roundToInt(), 255, 255, 255))
+                }
             }
         }
     }
@@ -1091,7 +1266,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine(lastCrash.trim())
                 appendLine()
             }
-            appendLine("=== 四通道媒体监听状态 (v2.3.1) ===")
+            appendLine("=== 四通道媒体监听状态 (v2.4.0) ===")
             appendLine("当前生效源：${ch.activeSourceLabel}")
             appendLine("① 比亚迪媒体中继(BydMediaChannel)：${ch.bydStatus}")
             appendLine("② 标准 MediaSession：${ch.sessionStatus}")
@@ -1100,7 +1275,8 @@ class MainActivity : AppCompatActivity() {
             appendLine()
             appendLine("=== 排版与避让配置 ===")
             appendLine(
-                "字号=${cfg.fontSizeSp.roundToInt()}sp | 字间距=${String.format(Locale.US, "%.2f", cfg.letterSpacingEm)}em | " +
+                "行数=${cfg.lyricLineCount}行 | 特效=${LyricTransitionAnimator.effectLabel(cfg.lyricTransitionEffect)} | " +
+                    "字号=${cfg.fontSizeSp.roundToInt()}sp | 字间距=${String.format(Locale.US, "%.2f", cfg.letterSpacingEm)}em | " +
                     "行间距=${cfg.lineSpacingDp.roundToInt()}dp | 迪迪虾避让=" +
                     if (cfg.didixiaAvoidEnabled) {
                         "开(偏移${cfg.didixiaOffsetDp.roundToInt()}dp, 宽${cfg.didixiaGapWidthDp.roundToInt()}dp)"

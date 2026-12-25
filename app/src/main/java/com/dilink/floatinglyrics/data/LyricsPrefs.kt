@@ -17,13 +17,17 @@ data class LyricsConfig(
     val fontSizeSp: Float = 28f,
     val textColor: Int = 0xFFFFFFFF.toInt(),
     val secondaryTextColor: Int = 0xFFBAE6FD.toInt(),
+    val headerTextColor: Int = 0xCCFFFFFF.toInt(),
+    val headerFontSizeSp: Float = 14f,
+    val headerBold: Boolean = false,
     val strokeEnabled: Boolean = true,
     val strokeColor: Int = 0xFF000000.toInt(),
     val strokeWidthDp: Float = 2.5f,
     val bgAlphaPercent: Int = 52,
-    val twoLineMode: Boolean = true,
+    val lyricLineCount: Int = 2,
     val showSongInfo: Boolean = true,
     val textGravity: Int = GRAVITY_CENTER,
+    val lyricTransitionEffect: Int = EFFECT_SLIDE_UP,
     val locked: Boolean = false,
     val hideWhenPaused: Boolean = false,
     val hideOnPanorama: Boolean = true,
@@ -44,6 +48,8 @@ data class LyricsConfig(
     val didixiaOffsetDp: Float = 0.0f,
     val didixiaGapWidthDp: Float = 72.0f
 ) {
+    val twoLineMode: Boolean get() = lyricLineCount >= 2
+
     companion object {
         const val GRAVITY_LEFT = 0
         const val GRAVITY_CENTER = 1
@@ -53,8 +59,21 @@ data class LyricsConfig(
         const val THEME_DARK = 1
         const val THEME_LIGHT = 2
 
+        const val EFFECT_NONE = 0
+        const val EFFECT_FADE = 1
+        const val EFFECT_SLIDE_UP = 2
+        const val EFFECT_SCALE_POP = 3
+        const val EFFECT_GLIDE_HORIZONTAL = 4
+        const val EFFECT_TYPEWRITER = 5
+
+        const val MIN_LYRIC_LINES = 1
+        const val MAX_LYRIC_LINES = 5
+
         const val MIN_FONT_SP = 16f
         const val MAX_FONT_SP = 52f
+
+        const val MIN_HEADER_FONT_SP = 10f
+        const val MAX_HEADER_FONT_SP = 28f
 
         const val MIN_STROKE_DP = 1.0f
         const val MAX_STROKE_DP = 6.0f
@@ -127,13 +146,18 @@ object LyricsPrefs {
     private const val KEY_FONT_SIZE = "font_size_sp"
     private const val KEY_TEXT_COLOR = "text_color"
     private const val KEY_SECONDARY_TEXT_COLOR = "secondary_text_color"
+    private const val KEY_HEADER_TEXT_COLOR = "header_text_color"
+    private const val KEY_HEADER_FONT_SIZE = "header_font_size_sp"
+    private const val KEY_HEADER_BOLD = "header_bold"
     private const val KEY_STROKE_ENABLED = "stroke_enabled"
     private const val KEY_STROKE_COLOR = "stroke_color"
     private const val KEY_STROKE_WIDTH_DP = "stroke_width_dp"
     private const val KEY_BG_ALPHA = "bg_alpha_percent"
     private const val KEY_TWO_LINE = "two_line_mode"
+    private const val KEY_LYRIC_LINE_COUNT = "lyric_line_count"
     private const val KEY_SHOW_SONG_INFO = "show_song_info"
     private const val KEY_TEXT_GRAVITY = "text_gravity"
+    private const val KEY_TRANSITION_EFFECT = "lyric_transition_effect"
     private const val KEY_LOCKED = "locked"
     private const val KEY_HIDE_PAUSED = "hide_when_paused"
     private const val KEY_HIDE_PANORAMA = "hide_on_panorama"
@@ -207,19 +231,32 @@ object LyricsPrefs {
     }
 
     private fun load(): LyricsConfig {
+        val defaultLines = if (prefs.getBoolean(KEY_TWO_LINE, true)) 2 else 1
+        val lineCount = if (prefs.contains(KEY_LYRIC_LINE_COUNT)) {
+            prefs.getInt(KEY_LYRIC_LINE_COUNT, defaultLines)
+        } else {
+            defaultLines
+        }.coerceIn(LyricsConfig.MIN_LYRIC_LINES, LyricsConfig.MAX_LYRIC_LINES)
+
         return LyricsConfig(
             overlayEnabled = prefs.getBoolean(KEY_OVERLAY_ENABLED, false),
             fontSizeSp = prefs.getFloat(KEY_FONT_SIZE, 28f).coerceIn(LyricsConfig.MIN_FONT_SP, LyricsConfig.MAX_FONT_SP),
             textColor = prefs.getInt(KEY_TEXT_COLOR, 0xFFFFFFFF.toInt()),
             secondaryTextColor = prefs.getInt(KEY_SECONDARY_TEXT_COLOR, 0xFFBAE6FD.toInt()),
+            headerTextColor = prefs.getInt(KEY_HEADER_TEXT_COLOR, 0xCCFFFFFF.toInt()),
+            headerFontSizeSp = prefs.getFloat(KEY_HEADER_FONT_SIZE, 14f)
+                .coerceIn(LyricsConfig.MIN_HEADER_FONT_SP, LyricsConfig.MAX_HEADER_FONT_SP),
+            headerBold = prefs.getBoolean(KEY_HEADER_BOLD, false),
             strokeEnabled = prefs.getBoolean(KEY_STROKE_ENABLED, true),
             strokeColor = prefs.getInt(KEY_STROKE_COLOR, 0xFF000000.toInt()),
             strokeWidthDp = prefs.getFloat(KEY_STROKE_WIDTH_DP, 2.5f)
                 .coerceIn(LyricsConfig.MIN_STROKE_DP, LyricsConfig.MAX_STROKE_DP),
             bgAlphaPercent = prefs.getInt(KEY_BG_ALPHA, 52).coerceIn(0, 85),
-            twoLineMode = prefs.getBoolean(KEY_TWO_LINE, true),
+            lyricLineCount = lineCount,
             showSongInfo = prefs.getBoolean(KEY_SHOW_SONG_INFO, true),
             textGravity = prefs.getInt(KEY_TEXT_GRAVITY, LyricsConfig.GRAVITY_CENTER),
+            lyricTransitionEffect = prefs.getInt(KEY_TRANSITION_EFFECT, LyricsConfig.EFFECT_SLIDE_UP)
+                .coerceIn(LyricsConfig.EFFECT_NONE, LyricsConfig.EFFECT_TYPEWRITER),
             locked = prefs.getBoolean(KEY_LOCKED, false),
             hideWhenPaused = prefs.getBoolean(KEY_HIDE_PAUSED, false),
             hideOnPanorama = prefs.getBoolean(KEY_HIDE_PANORAMA, true),
@@ -249,11 +286,18 @@ object LyricsPrefs {
         val next = transform(_config.value)
         _config.value = next
         if (::prefs.isInitialized) {
+            val clampedLines = next.lyricLineCount.coerceIn(LyricsConfig.MIN_LYRIC_LINES, LyricsConfig.MAX_LYRIC_LINES)
             prefs.edit()
                 .putBoolean(KEY_OVERLAY_ENABLED, next.overlayEnabled)
                 .putFloat(KEY_FONT_SIZE, next.fontSizeSp.coerceIn(LyricsConfig.MIN_FONT_SP, LyricsConfig.MAX_FONT_SP))
                 .putInt(KEY_TEXT_COLOR, next.textColor)
                 .putInt(KEY_SECONDARY_TEXT_COLOR, next.secondaryTextColor)
+                .putInt(KEY_HEADER_TEXT_COLOR, next.headerTextColor)
+                .putFloat(
+                    KEY_HEADER_FONT_SIZE,
+                    next.headerFontSizeSp.coerceIn(LyricsConfig.MIN_HEADER_FONT_SP, LyricsConfig.MAX_HEADER_FONT_SP)
+                )
+                .putBoolean(KEY_HEADER_BOLD, next.headerBold)
                 .putBoolean(KEY_STROKE_ENABLED, next.strokeEnabled)
                 .putInt(KEY_STROKE_COLOR, next.strokeColor)
                 .putFloat(
@@ -261,9 +305,14 @@ object LyricsPrefs {
                     next.strokeWidthDp.coerceIn(LyricsConfig.MIN_STROKE_DP, LyricsConfig.MAX_STROKE_DP)
                 )
                 .putInt(KEY_BG_ALPHA, next.bgAlphaPercent.coerceIn(0, 85))
-                .putBoolean(KEY_TWO_LINE, next.twoLineMode)
+                .putBoolean(KEY_TWO_LINE, clampedLines >= 2)
+                .putInt(KEY_LYRIC_LINE_COUNT, clampedLines)
                 .putBoolean(KEY_SHOW_SONG_INFO, next.showSongInfo)
                 .putInt(KEY_TEXT_GRAVITY, next.textGravity)
+                .putInt(
+                    KEY_TRANSITION_EFFECT,
+                    next.lyricTransitionEffect.coerceIn(LyricsConfig.EFFECT_NONE, LyricsConfig.EFFECT_TYPEWRITER)
+                )
                 .putBoolean(KEY_LOCKED, next.locked)
                 .putBoolean(KEY_HIDE_PAUSED, next.hideWhenPaused)
                 .putBoolean(KEY_HIDE_PANORAMA, next.hideOnPanorama)

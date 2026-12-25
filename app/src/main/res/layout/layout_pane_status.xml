@@ -147,8 +147,53 @@
                         android:paddingHorizontal="4dp"
                         android:paddingVertical="2dp"
                         android:text="下一句歌词自动预告 · 支持自由拖动"
-                        android:textColor="#B8E2F4FF"
+                        android:textColor="#FFBAE6FD"
                         android:textSize="16sp" />
+
+                    <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+                        android:id="@+id/tvPreviewSecondary2"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:ellipsize="end"
+                        android:gravity="center_horizontal"
+                        android:maxLines="1"
+                        android:paddingHorizontal="4dp"
+                        android:paddingVertical="2dp"
+                        android:text="第三行歌词预览 · 支持 1-5 行展示"
+                        android:textColor="#D9BAE6FD"
+                        android:textSize="15sp"
+                        android:visibility="gone" />
+
+                    <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+                        android:id="@+id/tvPreviewSecondary3"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:ellipsize="end"
+                        android:gravity="center_horizontal"
+                        android:maxLines="1"
+                        android:paddingHorizontal="4dp"
+                        android:paddingVertical="2dp"
+                        android:text="第四行歌词预览 · 渐变透明层次感"
+                        android:textColor="#B3BAE6FD"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+
+                    <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+                        android:id="@+id/tvPreviewSecondary4"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:ellipsize="end"
+                        android:gravity="center_horizontal"
+                        android:maxLines="1"
+                        android:paddingHorizontal="4dp"
+                        android:paddingVertical="2dp"
+                        android:text="第五行歌词预览 · 行车一眼全掌握"
+                        android:textColor="#8CBAE6FD"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
                 </LinearLayout>
             </FrameLayout>
 

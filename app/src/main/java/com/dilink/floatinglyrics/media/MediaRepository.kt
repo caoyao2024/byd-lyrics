@@ -7,6 +7,7 @@ import com.dilink.floatinglyrics.channels.BydMediaChannel
 import com.dilink.floatinglyrics.channels.MediaBroadcastChannel
 import com.dilink.floatinglyrics.channels.MediaBrowserChannel
 import com.dilink.floatinglyrics.channels.MediaSessionChannel
+import com.dilink.floatinglyrics.data.LyricsConfig
 import com.dilink.floatinglyrics.data.LyricsPrefs
 import com.dilink.floatinglyrics.lyrics.LocalLyricsLibrary
 import com.dilink.floatinglyrics.lyrics.LrcParser
@@ -80,6 +81,7 @@ data class LyricDisplayState(
     val songHeader: String = "",
     val primaryLine: String = "等待车机音乐播放…",
     val secondaryLine: String = "",
+    val upcomingLines: List<String> = emptyList(),
     val sourceLabel: String = "待机中",
     val isPlaying: Boolean = false,
     val hasActiveTrack: Boolean = false,
@@ -1049,11 +1051,14 @@ object MediaRepository {
 
         if (snap.isDemoMode) {
             val elapsed = (now - demoStartElapsedMs) % demoDurationMs
-            val (line1, line2) = demoLyrics.getDisplayLines(elapsed, 0L, 0L)
+            val win = demoLyrics.getDisplayWindow(elapsed, 0L, 0L, maxLines = LyricsConfig.MAX_LYRIC_LINES)
+            val line1 = win.firstOrNull().orEmpty()
+            val upcoming = if (win.size > 1) win.drop(1) else emptyList()
             _displayState.value = LyricDisplayState(
                 songHeader = "♪ ${snap.title} · ${snap.artist}",
                 primaryLine = line1,
-                secondaryLine = line2,
+                secondaryLine = upcoming.firstOrNull().orEmpty(),
+                upcomingLines = upcoming,
                 sourceLabel = "模拟预览",
                 isPlaying = true,
                 hasActiveTrack = true
@@ -1064,15 +1069,17 @@ object MediaRepository {
         if (snap.title.isBlank() && snap.directLyricLine.isBlank() && directParsedLyrics.isEmpty) {
             val browserReady = ch.browserConnectedCount > 0
             val bydReady = bydChannel?.isConnected() == true
+            val standbyHint = when {
+                bydReady -> "比亚迪媒体中继已连接 · 放歌即可同步"
+                _listenerConnected.value -> "通知使用权已就绪 · 请播放车机音乐"
+                browserReady -> "零权限直连已就绪(${ch.browserConnectedNames}) · 放歌即可同步"
+                else -> "四通道后台监听中 · 播放音乐或点「开启模拟预览」"
+            }
             _displayState.value = LyricDisplayState(
                 songHeader = "",
                 primaryLine = "等待车机音乐播放…",
-                secondaryLine = when {
-                    bydReady -> "比亚迪媒体中继已连接 · 放歌即可同步"
-                    _listenerConnected.value -> "通知使用权已就绪 · 请播放车机音乐"
-                    browserReady -> "零权限直连已就绪(${ch.browserConnectedNames}) · 放歌即可同步"
-                    else -> "四通道后台监听中 · 播放音乐或点「开启模拟预览」"
-                },
+                secondaryLine = standbyHint,
+                upcomingLines = listOf(standbyHint),
                 sourceLabel = when {
                     bydReady -> "比亚迪中继"
                     _listenerConnected.value -> "MediaSession"
@@ -1094,7 +1101,7 @@ object MediaRepository {
             }
         }
 
-        // Priority 1: Live single-line direct lyric (Bluetooth AVRCP / StatusBar ticker)
+        // Priority 1: Live single-line direct lyric (Bluetooth AVRCP / Broadcast / StatusBar ticker)
         val hasFreshSingleDirectLyric = snap.directLyricLine.isNotBlank() &&
             (snap.isBluetoothLiveLyric || (now - snap.directLyricTimestampMs) < 15_000L)
 
@@ -1103,6 +1110,7 @@ object MediaRepository {
                 songHeader = header,
                 primaryLine = snap.directLyricLine,
                 secondaryLine = "",
+                upcomingLines = emptyList(),
                 sourceLabel = snap.sourceChannel,
                 isPlaying = snap.isPlaying,
                 hasActiveTrack = true,
@@ -1115,11 +1123,14 @@ object MediaRepository {
         // Priority 2: Player/relay embedded timed LRC
         if (!directParsedLyrics.isEmpty) {
             val posMs = snap.currentPositionMs(now)
-            val (line1, line2) = directParsedLyrics.getDisplayLines(posMs, cfg.lyricOffsetMs, 0L)
+            val win = directParsedLyrics.getDisplayWindow(posMs, cfg.lyricOffsetMs, 0L, maxLines = LyricsConfig.MAX_LYRIC_LINES)
+            val line1 = win.firstOrNull().orEmpty()
+            val upcoming = if (win.size > 1) win.drop(1) else emptyList()
             _displayState.value = LyricDisplayState(
                 songHeader = header,
                 primaryLine = line1.ifBlank { snap.title },
-                secondaryLine = line2,
+                secondaryLine = upcoming.firstOrNull().orEmpty(),
+                upcomingLines = upcoming,
                 sourceLabel = directParsedLyrics.sourceName.ifBlank { "播放器直通LRC" },
                 isPlaying = snap.isPlaying,
                 hasActiveTrack = true,
@@ -1132,11 +1143,14 @@ object MediaRepository {
         // Priority 3: Local cache / USB .lrc / online matched LRC
         if (!matchedParsedLyrics.isEmpty) {
             val posMs = snap.currentPositionMs(now)
-            val (line1, line2) = matchedParsedLyrics.getDisplayLines(posMs, cfg.lyricOffsetMs, 0L)
+            val win = matchedParsedLyrics.getDisplayWindow(posMs, cfg.lyricOffsetMs, 0L, maxLines = LyricsConfig.MAX_LYRIC_LINES)
+            val line1 = win.firstOrNull().orEmpty()
+            val upcoming = if (win.size > 1) win.drop(1) else emptyList()
             _displayState.value = LyricDisplayState(
                 songHeader = header,
                 primaryLine = line1.ifBlank { snap.title },
-                secondaryLine = line2,
+                secondaryLine = upcoming.firstOrNull().orEmpty(),
+                upcomingLines = upcoming,
                 sourceLabel = matchedParsedLyrics.sourceName.ifBlank { snap.sourceChannel },
                 isPlaying = snap.isPlaying,
                 hasActiveTrack = true,
@@ -1151,10 +1165,14 @@ object MediaRepository {
             val posMs = (snap.currentPositionMs(now) + cfg.lyricOffsetMs).coerceIn(0L, snap.durationMs)
             val ratio = posMs.toFloat() / snap.durationMs.toFloat()
             val idx = (ratio * plainFallbackLines.size).toInt().coerceIn(0, plainFallbackLines.lastIndex)
+            val upcoming = (1 until LyricsConfig.MAX_LYRIC_LINES).mapNotNull { off ->
+                plainFallbackLines.getOrNull(idx + off)
+            }
             _displayState.value = LyricDisplayState(
                 songHeader = header,
                 primaryLine = plainFallbackLines[idx],
-                secondaryLine = plainFallbackLines.getOrNull(idx + 1).orEmpty(),
+                secondaryLine = upcoming.firstOrNull().orEmpty(),
+                upcomingLines = upcoming,
                 sourceLabel = "纯文本进度估算",
                 isPlaying = snap.isPlaying,
                 hasActiveTrack = true,
@@ -1166,15 +1184,17 @@ object MediaRepository {
 
         // Priority 5: Song title & artist fallback (suppress transient secondary-line flicker on Bluetooth)
         val isBtSource = snap.packageName.contains("bluetooth", ignoreCase = true)
+        val fallbackSecond = when {
+            isBtSource -> ""
+            isFetchingLyrics -> "正在匹配同步歌词…"
+            snap.artist.isNotBlank() -> snap.artist
+            else -> ""
+        }
         _displayState.value = LyricDisplayState(
             songHeader = if (isBtSource && snap.artist.isNotBlank()) "♪ ${snap.artist}" else snap.appLabel,
             primaryLine = snap.title.ifBlank { "正在播放音乐" },
-            secondaryLine = when {
-                isBtSource -> ""
-                isFetchingLyrics -> "正在匹配同步歌词…"
-                snap.artist.isNotBlank() -> snap.artist
-                else -> ""
-            },
+            secondaryLine = fallbackSecond,
+            upcomingLines = if (fallbackSecond.isNotBlank()) listOf(fallbackSecond) else emptyList(),
             sourceLabel = snap.sourceChannel,
             isPlaying = snap.isPlaying,
             hasActiveTrack = true,

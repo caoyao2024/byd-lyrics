@@ -14,6 +14,7 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
@@ -37,6 +38,7 @@ import com.dilink.floatinglyrics.data.LyricsConfig
 import com.dilink.floatinglyrics.data.LyricsPrefs
 import com.dilink.floatinglyrics.media.LyricDisplayState
 import com.dilink.floatinglyrics.media.MediaRepository
+import com.dilink.floatinglyrics.ui.LyricTransitionAnimator
 import com.dilink.floatinglyrics.ui.MainActivity
 import com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
 import com.dilink.floatinglyrics.util.PanoramaStateReader
@@ -50,11 +52,11 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Foreground service hosting the BYD DiLink floating lyrics overlay window (v2.1.0).
+ * Foreground service hosting the BYD DiLink floating lyrics overlay window (v2.4.0).
  *
- * Restores the proven v1.5.1 overlay windowing (currentWindowMetrics + FLAG_LAYOUT_IN_SCREEN)
- * with smooth text fade and customizable outer stroke (StrokedLyricTextView), while keeping
- * v2.0.0's 4-channel listener, 360-degree panorama avoidance, and multi-layer keep-alive.
+ * Uses proven v1.5.1 overlay windowing (currentWindowMetrics + FLAG_LAYOUT_IN_SCREEN)
+ * with 1-5 line display, customizable header & RGBA colors, 6 lyric transition effects,
+ * top-row Didixia avoidance, 4-channel listener, 360-degree panorama avoidance, and keep-alive.
  */
 class FloatingLyricService : Service() {
 
@@ -68,14 +70,14 @@ class FloatingLyricService : Service() {
     private var rootContainer: LinearLayout? = null
     private var tvSongHeader: StrokedLyricTextView? = null
     private var tvPrimaryLyric: StrokedLyricTextView? = null
-    private var tvSecondaryLyric: StrokedLyricTextView? = null
+    private var secondaryLyricViews: List<StrokedLyricTextView> = emptyList()
     private var quickActionBar: View? = null
 
     private var wakeReceiverRegistered = false
     private var isDragging = false
     private var isPanoHidden = false
     private var lastRenderedPrimary = ""
-    private var lastRenderedSecondary = ""
+    private val lastRenderedUpcoming = Array(4) { "" }
     private var lastPrimaryLayoutSignature = ""
 
     private val wakeReceiver = object : BroadcastReceiver() {
@@ -159,6 +161,7 @@ class FloatingLyricService : Service() {
             ACTION_STOP -> {
                 LyricsPrefs.update { it.copy(overlayEnabled = false) }
                 KeepAliveManager.syncKeepAliveSchedule(this)
+                MediaRepository.stopChannels()
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -236,7 +239,12 @@ class FloatingLyricService : Service() {
         rootContainer = view.findViewById(R.id.floatingRoot)
         tvSongHeader = view.findViewById(R.id.tvSongHeader)
         tvPrimaryLyric = view.findViewById(R.id.tvPrimaryLyric)
-        tvSecondaryLyric = view.findViewById(R.id.tvSecondaryLyric)
+        secondaryLyricViews = listOf(
+            view.findViewById(R.id.tvSecondaryLyric),
+            view.findViewById(R.id.tvSecondaryLyric2),
+            view.findViewById(R.id.tvSecondaryLyric3),
+            view.findViewById(R.id.tvSecondaryLyric4)
+        )
         quickActionBar = view.findViewById(R.id.quickActionBar)
 
         view.findViewById<TextView>(R.id.btnFontMinus).setOnClickListener {
@@ -267,6 +275,7 @@ class FloatingLyricService : Service() {
         view.findViewById<TextView>(R.id.btnQuickHide).setOnClickListener {
             LyricsPrefs.update { it.copy(overlayEnabled = false) }
             KeepAliveManager.syncKeepAliveSchedule(this)
+            MediaRepository.stopChannels()
             stopSelf()
         }
 
@@ -355,10 +364,21 @@ class FloatingLyricService : Service() {
     }
 
     private fun removeOverlayWindow() {
-        val view = overlayView ?: return
-        runCatching { windowManager.removeView(view) }
+        tvPrimaryLyric?.let { LyricTransitionAnimator.cancel(it) }
+        secondaryLyricViews.forEach { LyricTransitionAnimator.cancel(it) }
+        val view = overlayView
+        if (view != null) {
+            runCatching { windowManager.removeView(view) }
+        }
         overlayView = null
         layoutParams = null
+        rootContainer = null
+        tvSongHeader = null
+        tvPrimaryLyric = null
+        secondaryLyricViews = emptyList()
+        quickActionBar = null
+        lastRenderedPrimary = ""
+        lastRenderedUpcoming.fill("")
     }
 
     private fun observeState() {
@@ -417,7 +437,9 @@ class FloatingLyricService : Service() {
         tvSongHeader?.apply {
             this.gravity = gravity
             letterSpacing = cfg.letterSpacingEm * 0.5f
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, (cfg.fontSizeSp * 0.48f).coerceIn(11f, 18f))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, cfg.headerFontSizeSp)
+            setTextColor(cfg.headerTextColor)
+            typeface = if (cfg.headerBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             strokeEnabled = cfg.strokeEnabled
             strokeColor = cfg.strokeColor
             strokeWidthPx = strokePx * 0.65f
@@ -447,20 +469,29 @@ class FloatingLyricService : Service() {
 
         applyDidixiaToFirstVisibleRow(headerVisible, cfg)
 
-        tvSecondaryLyric?.apply {
-            this.gravity = gravity
-            letterSpacing = cfg.letterSpacingEm
-            (this.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+        val baseSecSp = (cfg.fontSizeSp * 0.72f).coerceIn(13f, 34f)
+        val baseSecAlpha = Color.alpha(cfg.secondaryTextColor)
+        val baseSecR = Color.red(cfg.secondaryTextColor)
+        val baseSecG = Color.green(cfg.secondaryTextColor)
+        val baseSecB = Color.blue(cfg.secondaryTextColor)
+        val alphaSteps = floatArrayOf(1.00f, 0.85f, 0.70f, 0.55f)
+        val sizeSteps = floatArrayOf(1.00f, 0.94f, 0.88f, 0.84f)
+
+        secondaryLyricViews.forEachIndexed { idx, tv ->
+            tv.gravity = gravity
+            tv.letterSpacing = cfg.letterSpacingEm
+            (tv.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
                 if (lp.topMargin != secondaryTopMarginPx) {
                     lp.topMargin = secondaryTopMarginPx
-                    this.layoutParams = lp
+                    tv.layoutParams = lp
                 }
             }
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, (cfg.fontSizeSp * 0.72f).coerceIn(13f, 34f))
-            setTextColor(cfg.secondaryTextColor)
-            strokeEnabled = cfg.strokeEnabled
-            strokeColor = cfg.strokeColor
-            strokeWidthPx = strokePx * 0.80f
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, (baseSecSp * sizeSteps[idx]).coerceIn(12f, 34f))
+            val steppedAlpha = (baseSecAlpha * alphaSteps[idx]).roundToInt().coerceIn(0, 255)
+            tv.setTextColor(Color.argb(steppedAlpha, baseSecR, baseSecG, baseSecB))
+            tv.strokeEnabled = cfg.strokeEnabled
+            tv.strokeColor = cfg.strokeColor
+            tv.strokeWidthPx = strokePx * 0.80f
         }
 
         rootContainer?.background = if (cfg.bgAlphaPercent <= 0) {
@@ -540,48 +571,43 @@ class FloatingLyricService : Service() {
 
         tvPrimaryLyric?.apply {
             if (state.primaryLine != lastRenderedPrimary) {
+                val hadPrev = lastRenderedPrimary.isNotEmpty()
                 lastRenderedPrimary = state.primaryLine
-                animate().cancel()
-                alpha = 0.45f
-                text = state.primaryLine
-                animate().alpha(1f).setDuration(180L).start()
+                LyricTransitionAnimator.applyPrimaryTransition(
+                    view = this,
+                    newText = state.primaryLine,
+                    effect = cfg.lyricTransitionEffect,
+                    animateNow = hadPrev
+                )
             }
         }
 
-        tvSecondaryLyric?.apply {
-            val showSecond = cfg.twoLineMode && state.secondaryLine.isNotBlank()
-            if (!showSecond) {
-                animate().cancel()
-                alpha = 1f
-                translationY = 0f
-                if (visibility != View.GONE) visibility = View.GONE
-                lastRenderedSecondary = ""
+        val maxUpcoming = (cfg.lyricLineCount - 1).coerceIn(0, secondaryLyricViews.size)
+        val upcoming = if (state.upcomingLines.isNotEmpty()) {
+            state.upcomingLines
+        } else if (state.secondaryLine.isNotBlank()) {
+            listOf(state.secondaryLine)
+        } else {
+            emptyList()
+        }
+
+        secondaryLyricViews.forEachIndexed { idx, tv ->
+            val lineText = if (idx < maxUpcoming) upcoming.getOrNull(idx).orEmpty() else ""
+            if (lineText.isBlank()) {
+                LyricTransitionAnimator.cancel(tv)
+                if (tv.visibility != View.GONE) tv.visibility = View.GONE
+                lastRenderedUpcoming[idx] = ""
             } else {
-                if (visibility != View.VISIBLE) visibility = View.VISIBLE
-                if (state.secondaryLine != lastRenderedSecondary) {
-                    val hadPrevSecond = lastRenderedSecondary.isNotEmpty()
-                    lastRenderedSecondary = state.secondaryLine
-                    animate().cancel()
-                    if (hadPrevSecond) {
-                        val glidePx = dpToPx(4f)
-                        animate()
-                            .alpha(0.15f)
-                            .setDuration(110L)
-                            .withEndAction {
-                                text = state.secondaryLine
-                                translationY = glidePx
-                                animate()
-                                    .alpha(1f)
-                                    .translationY(0f)
-                                    .setDuration(220L)
-                                    .start()
-                            }
-                            .start()
-                    } else {
-                        alpha = 1f
-                        translationY = 0f
-                        text = state.secondaryLine
-                    }
+                if (tv.visibility != View.VISIBLE) tv.visibility = View.VISIBLE
+                if (lineText != lastRenderedUpcoming[idx]) {
+                    val hadPrev = lastRenderedUpcoming[idx].isNotEmpty()
+                    lastRenderedUpcoming[idx] = lineText
+                    LyricTransitionAnimator.applyUpcomingTransition(
+                        view = tv,
+                        newText = lineText,
+                        effect = cfg.lyricTransitionEffect,
+                        hadPrevious = hadPrev
+                    )
                 }
             }
         }
