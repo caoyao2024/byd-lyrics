@@ -1,0 +1,128 @@
+package com.dilink.floatinglyrics.lyrics
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LrcParserTest {
+
+    @Test
+    fun parseStandardAndMultiTimestampLrc() {
+        val raw = """
+            [ti:晴天]
+            [ar:周杰伦]
+            [offset:200]
+            [00:10.00][01:20.50]故事的小黄花
+            [00:14.25]从出生那年就飘着
+            [00:18.500]童年的荡秋千<00:19.10>随记忆一直晃到现在
+        """.trimIndent()
+
+        val parsed = LrcParser.parse(raw, "TestSource")
+        assertEquals(200L, parsed.offsetMs)
+        assertEquals(4, parsed.lines.size)
+        assertEquals(10_000L, parsed.lines[0].timeMs)
+        assertEquals("故事的小黄花", parsed.lines[0].text)
+        assertEquals(14_250L, parsed.lines[1].timeMs)
+        assertEquals("童年的荡秋千随记忆一直晃到现在", parsed.lines[2].text)
+        assertEquals(80_500L, parsed.lines[3].timeMs)
+        assertEquals("故事的小黄花", parsed.lines[3].text)
+
+        val (line1, line2) = parsed.getDisplayLines(14_100L) // +200ms offset -> 14_300ms
+        assertEquals("从出生那年就飘着", line1)
+        assertEquals("童年的荡秋千随记忆一直晃到现在", line2)
+    }
+
+    @Test
+    fun parseKugouEmbeddedEscapedAndPackedLrc() {
+        val kugouRaw = "[00:01.20]第一句歌词\\n[00:05:50]第二句歌词[00:10,250]第三句歌词"
+        assertTrue(LrcParser.isTimedLrc(kugouRaw))
+        assertFalse(LrcParser.isTimedLrc("这是一句没有时间戳的实时歌词"))
+
+        val parsed = LrcParser.parse(kugouRaw, "直通LRC")
+        assertEquals(3, parsed.lines.size)
+        assertEquals(1_200L, parsed.lines[0].timeMs)
+        assertEquals("第一句歌词", parsed.lines[0].text)
+        assertEquals(5_500L, parsed.lines[1].timeMs)
+        assertEquals("第二句歌词", parsed.lines[1].text)
+        assertEquals(10_250L, parsed.lines[2].timeMs)
+        assertEquals("第三句歌词", parsed.lines[2].text)
+
+        val (cur, nxt) = parsed.getDisplayLines(6_000L)
+        assertEquals("第二句歌词", cur)
+        assertEquals("第三句歌词", nxt)
+    }
+
+    @Test
+    fun parseJsonTimedLyricsPayload() {
+        val jsonRaw = """
+            [
+              {"time": 1000, "text": "第一句 \"JSON\" 歌词"},
+              {"startTime": "4500", "content": "第二句歌词"}
+            ]
+        """.trimIndent()
+        assertTrue(LrcParser.isTimedLrc(jsonRaw))
+
+        val parsed = LrcParser.parse(jsonRaw, "JSON源")
+        assertEquals(2, parsed.lines.size)
+        assertEquals(1_000L, parsed.lines[0].timeMs)
+        assertEquals("第一句 \"JSON\" 歌词", parsed.lines[0].text)
+        assertEquals(4_500L, parsed.lines[1].timeMs)
+        assertEquals("第二句歌词", parsed.lines[1].text)
+    }
+
+    @Test
+    fun qualityGuardAcceptsValidAndRejectsGarbledOrWrongDuration() {
+        val valid = listOf(
+            LyricLine(10_000L, "故事的小黄花"),
+            LyricLine(190_000L, "刮风这天我试过握着你手")
+        )
+        assertTrue(LrcParser.isQualityAcceptable(valid, "晴天", 240_000L, checkDuration = true))
+
+        val garbled = listOf(LyricLine(1_000L, "乱码\uFFFD内容"))
+        assertFalse(LrcParser.isQualityAcceptable(garbled, "晴天", 240_000L, checkDuration = false))
+
+        // Duration sanity: song is 240s, last lyric at 400s (> 120%) -> rejected when checkDuration = true
+        val tooLong = listOf(LyricLine(10_000L, "测试"), LyricLine(400_000L, "尾句"))
+        assertFalse(LrcParser.isQualityAcceptable(tooLong, "测试", 240_000L, checkDuration = true))
+        assertTrue(LrcParser.isQualityAcceptable(tooLong, "测试", 240_000L, checkDuration = false))
+
+        // Duration sanity: song is 240s, last lyric at 65s (< 35% and > 60s) -> rejected
+        val tooShort = listOf(LyricLine(10_000L, "测试"), LyricLine(65_000L, "尾句"))
+        assertFalse(LrcParser.isQualityAcceptable(tooShort, "测试", 240_000L, checkDuration = true))
+    }
+
+    @Test
+    fun normalizeNoisyCarTrackNames() {
+        val (t1, a1) = LrcParser.normalizeTrackInfo("周杰伦 - 稻香.flac", "<unknown>")
+        assertEquals("稻香", t1)
+        assertEquals("周杰伦", a1)
+
+        val (t2, a2) = LrcParser.normalizeTrackInfo("青花瓷 (Live) - 周杰伦", "周杰伦")
+        assertEquals("青花瓷", t2)
+        assertEquals("周杰伦", a2)
+
+        val (t3, a3) = LrcParser.normalizeTrackInfo("七里香.mp3", "周杰伦/方文山")
+        assertEquals("七里香", t3)
+        assertEquals("周杰伦", a3)
+        assertTrue(t3.isNotBlank())
+    }
+
+    @Test
+    fun predictiveLeadTimeTriggersEarlyAndClampsRapidLines() {
+        val raw = """
+            [00:10.00]第一句
+            [00:14.00]第二句
+            [00:14.60]快速第三句
+        """.trimIndent()
+        val parsed = LrcParser.parse(raw)
+
+        // With 370ms lead time, 13.70s (>= 14.00s - 0.37s) pre-triggers line index 1 ("第二句")
+        assertEquals(0, parsed.findActiveIndex(13_500L, 0L, 370L))
+        assertEquals(1, parsed.findActiveIndex(13_700L, 0L, 370L))
+
+        // Rapid 600ms line (14.00s -> 14.60s) clamps lead time to 35% = 210ms (14.39s), so 14.30s still holds line 1
+        assertEquals(1, parsed.findActiveIndex(14_300L, 0L, 370L))
+        assertEquals(2, parsed.findActiveIndex(14_420L, 0L, 370L))
+    }
+}

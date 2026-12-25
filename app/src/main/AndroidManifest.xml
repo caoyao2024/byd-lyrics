@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- 悬浮窗权限：用于比亚迪车机平板全局显示悬浮歌词 -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- 前台服务与保活权限：遵循 Android & DiLink 规范，稳定维持悬浮歌词与四通道媒体监听 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- Android 13+ 通知权限：显示前台服务常驻快捷控制通知 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- 开机/快速唤醒/解锁/覆盖更新自启权限：适配比亚迪车机通电启动 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- 网络权限：在线歌词补全与离线缓存 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- 本地存储与 U 盘 .lrc 歌词扫描 -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
+    <!-- 发现车机已安装的音乐应用与公开 MediaBrowserService -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <uses-permission android:name="com.luna.player.permission.MEDIA_BROWSE" />
+
+    <!-- 允许查询车机已安装的音乐应用、公开 MediaBrowserService/Media3、媒体按键及设置入口（Android 11+） -->
+    <queries>
+        <intent>
+            <action android:name="android.media.browse.MediaBrowserService" />
+        </intent>
+        <intent>
+            <action android:name="androidx.media3.session.MediaSessionService" />
+        </intent>
+        <intent>
+            <action android:name="androidx.media3.session.MediaLibraryService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MEDIA_BUTTON" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.action.MANAGE_OVERLAY_PERMISSION" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.APPLICATION_DETAILS_SETTINGS" />
+        </intent>
+        <package android:name="com.android.settings" />
+        <package android:name="com.android.permissioncontroller" />
+        <package android:name="com.byd.carsettings" />
+        <package android:name="com.byd.appstartmanagement" />
+        <package android:name="com.byd.mediacenter" />
+        <package android:name="com.byd.mediacontroller" />
+        <package android:name="com.byd.widget.mediacenter" />
+        <package android:name="com.byd.automultimedia" />
+        <package android:name="com.byd.musicwidget" />
+        <package android:name="com.byd.music" />
+        <package android:name="cn.kuwo.kwmusiccar" />
+        <package android:name="cn.kuwo.player" />
+        <package android:name="com.tencent.qqmusiccar" />
+        <package android:name="com.tencent.qqmusic" />
+        <package android:name="com.tencent.wecarflow" />
+        <package android:name="com.kugou.android.auto" />
+        <package android:name="com.kugou.android" />
+        <package android:name="com.kugou.car" />
+        <package android:name="com.netease.cloudmusic.iot" />
+        <package android:name="com.netease.cloudmusic" />
+        <package android:name="com.ximalaya.ting.android.car" />
+        <package android:name="com.vivid.music.byd" />
+    </queries>
+
+    <application
+        android:name=".LyricsApp"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:requestLegacyExternalStorage="true"
+        android:resizeableActivity="true"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.BydFloatingLyrics"
+        tools:targetApi="34">
+
+        <!-- 比亚迪 DiPad 宽屏适配声明 -->
+        <meta-data
+            android:name="android.max_aspect"
+            android:value="2.4" />
+
+        <!-- 主控与设置界面：支持横竖屏旋转（DiPad旋转屏）、分屏多窗口、日夜模式自适应布局切换 -->
+        <activity
+            android:name=".ui.MainActivity"
+            android:configChanges="keyboard|keyboardHidden"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:screenOrientation="unspecified">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 悬浮歌词全局服务（特殊用途前台服务 + 2秒自愈守护 + 划卡自恢复） -->
+        <service
+            android:name=".service.FloatingLyricService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="In-vehicle floating lyrics overlay synchronized with BYD head unit media playback" />
+        </service>
+
+        <!-- 通知与 MediaSession 监听服务：合规读取车机自带音乐软件的曲目、进度与通知栏实时歌词 -->
+        <service
+            android:name=".service.CarNotificationListenerService"
+            android:exported="true"
+            android:label="@string/notification_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- 定时保活守护任务（JobScheduler 15分钟周期检查，持久化跨重启） -->
+        <service
+            android:name=".service.KeepAliveJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- 车机通电启动 / 快速唤醒 / 解锁 / 升级覆盖自启广播接收器（支持 Direct Boot） -->
+        <receiver
+            android:name=".receiver.CarBootReceiver"
+            android:directBootAware="true"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="com.byd.intent.action.ACC_ON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 划卡与进程被杀后的延迟唤醒接收器 -->
+        <receiver
+            android:name=".receiver.KeepAliveReceiver"
+            android:exported="false" />
+
+    </application>
+
+</manifest>

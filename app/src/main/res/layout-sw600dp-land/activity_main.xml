@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_window"
+    android:orientation="horizontal"
+    android:padding="18dp">
+
+    <!-- Left column: Status, Live Preview, Permissions (45%) -->
+    <ScrollView
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="45"
+        android:clipToPadding="false"
+        android:scrollbars="none">
+
+        <include
+            android:id="@+id/paneStatus"
+            layout="@layout/layout_pane_status" />
+    </ScrollView>
+
+    <Space
+        android:layout_width="18dp"
+        android:layout_height="match_parent" />
+
+    <!-- Right column: Font Size, Position, Style & BYD Settings (55%) -->
+    <ScrollView
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="55"
+        android:clipToPadding="false"
+        android:scrollbars="none">
+
+        <include
+            android:id="@+id/paneControls"
+            layout="@layout/layout_pane_controls" />
+    </ScrollView>
+
+</LinearLayout>

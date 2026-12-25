@@ -1,0 +1,274 @@
+package com.dilink.floatinglyrics.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class LyricsConfig(
+    val overlayEnabled: Boolean = false,
+    val fontSizeSp: Float = 28f,
+    val textColor: Int = 0xFFFFFFFF.toInt(),
+    val strokeEnabled: Boolean = true,
+    val strokeColor: Int = 0xFF000000.toInt(),
+    val strokeWidthDp: Float = 2.5f,
+    val bgAlphaPercent: Int = 52,
+    val twoLineMode: Boolean = true,
+    val showSongInfo: Boolean = true,
+    val textGravity: Int = GRAVITY_CENTER,
+    val locked: Boolean = false,
+    val hideWhenPaused: Boolean = false,
+    val hideOnPanorama: Boolean = true,
+    val autoStartOnBoot: Boolean = true,
+    val keepAliveEnabled: Boolean = true,
+    val onlineLyricsEnabled: Boolean = true,
+    val themeMode: Int = THEME_FOLLOW_SYSTEM,
+    // Normalized coordinates (0.0f..1.0f) stored independently for BYD DiPad Landscape & Portrait
+    val posXLand: Float = 0.50f,
+    val posYLand: Float = 0.08f,
+    val posXPort: Float = 0.50f,
+    val posYPort: Float = 0.10f,
+    val maxWidthPercent: Int = 74,
+    val lyricOffsetMs: Long = 0L,
+    val letterSpacingEm: Float = 0.0f,
+    val lineSpacingDp: Float = 4.0f,
+    val didixiaAvoidEnabled: Boolean = false,
+    val didixiaOffsetDp: Float = 0.0f,
+    val didixiaGapWidthDp: Float = 72.0f
+) {
+    companion object {
+        const val GRAVITY_LEFT = 0
+        const val GRAVITY_CENTER = 1
+        const val GRAVITY_RIGHT = 2
+
+        const val THEME_FOLLOW_SYSTEM = 0
+        const val THEME_DARK = 1
+        const val THEME_LIGHT = 2
+
+        const val MIN_FONT_SP = 16f
+        const val MAX_FONT_SP = 52f
+
+        const val MIN_STROKE_DP = 1.0f
+        const val MAX_STROKE_DP = 6.0f
+
+        const val MIN_LETTER_SPACING_EM = 0.0f
+        const val MAX_LETTER_SPACING_EM = 0.40f
+
+        const val MIN_LINE_SPACING_DP = 0.0f
+        const val MAX_LINE_SPACING_DP = 32.0f
+
+        const val MIN_DIDIXIA_OFFSET_DP = -400.0f
+        const val MAX_DIDIXIA_OFFSET_DP = 400.0f
+
+        const val MIN_DIDIXIA_GAP_DP = 32.0f
+        const val MAX_DIDIXIA_GAP_DP = 200.0f
+
+        val PRESET_COLORS = intArrayOf(
+            0xFFFFFFFF.toInt(), // 纯净白
+            0xFFFFD166.toInt(), // 星耀金
+            0xFF38BDF8.toInt(), // 冰河青
+            0xFFFB923C.toInt(), // 活力橙
+            0xFF4ADE80.toInt()  // 清新绿
+        )
+
+        val PRESET_STROKE_COLORS = intArrayOf(
+            0xFF000000.toInt(), // 纯黑描边
+            0xFF0F172A.toInt(), // 深海蓝黑
+            0xFF0284C7.toInt(), // 极光青蓝
+            0xFFDC2626.toInt(), // 炽热绯红
+            0xFF7C3AED.toInt(), // 星夜紫罗兰
+            0xFFFFFFFF.toInt()  // 纯白描边（深色字用）
+        )
+    }
+}
+
+object LyricsPrefs {
+    private const val PREF_NAME = "byd_floating_lyrics_prefs"
+    private const val BOOT_PREF_NAME = "byd_floating_lyrics_boot_prefs"
+
+    private const val KEY_OVERLAY_ENABLED = "overlay_enabled"
+    private const val KEY_FONT_SIZE = "font_size_sp"
+    private const val KEY_TEXT_COLOR = "text_color"
+    private const val KEY_STROKE_ENABLED = "stroke_enabled"
+    private const val KEY_STROKE_COLOR = "stroke_color"
+    private const val KEY_STROKE_WIDTH_DP = "stroke_width_dp"
+    private const val KEY_BG_ALPHA = "bg_alpha_percent"
+    private const val KEY_TWO_LINE = "two_line_mode"
+    private const val KEY_SHOW_SONG_INFO = "show_song_info"
+    private const val KEY_TEXT_GRAVITY = "text_gravity"
+    private const val KEY_LOCKED = "locked"
+    private const val KEY_HIDE_PAUSED = "hide_when_paused"
+    private const val KEY_HIDE_PANORAMA = "hide_on_panorama"
+    private const val KEY_AUTO_START = "auto_start_boot"
+    private const val KEY_KEEP_ALIVE = "keep_alive_enabled"
+    private const val KEY_ONLINE_LYRICS = "online_lyrics_enabled"
+    private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_POS_X_LAND = "pos_x_land"
+    private const val KEY_POS_Y_LAND = "pos_y_land"
+    private const val KEY_POS_X_PORT = "pos_x_port"
+    private const val KEY_POS_Y_PORT = "pos_y_port"
+    private const val KEY_MAX_WIDTH = "max_width_percent"
+    private const val KEY_LYRIC_OFFSET = "lyric_offset_ms"
+    private const val KEY_LETTER_SPACING_EM = "letter_spacing_em"
+    private const val KEY_LINE_SPACING_DP = "line_spacing_dp"
+    private const val KEY_DIDIXIA_AVOID_ENABLED = "didixia_avoid_enabled"
+    private const val KEY_DIDIXIA_OFFSET_DP = "didixia_offset_dp"
+    private const val KEY_DIDIXIA_GAP_WIDTH_DP = "didixia_gap_width_dp"
+
+    private lateinit var prefs: SharedPreferences
+    private var bootPrefs: SharedPreferences? = null
+    private val _config = MutableStateFlow(LyricsConfig())
+    val config: StateFlow<LyricsConfig> = _config.asStateFlow()
+
+    fun init(context: Context) {
+        val appCtx = context.applicationContext
+        if (bootPrefs == null) {
+            bootPrefs = runCatching {
+                appCtx.createDeviceProtectedStorageContext()
+                    .getSharedPreferences(BOOT_PREF_NAME, Context.MODE_PRIVATE)
+            }.getOrNull()
+        }
+        if (::prefs.isInitialized) return
+        prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val loaded = load()
+        _config.value = loaded
+        mirrorBootPrefs(loaded)
+    }
+
+    /**
+     * Direct-Boot-safe check for CarBootReceiver (LOCKED_BOOT_COMPLETED).
+     * Never accesses credential-encrypted storage before unlock.
+     */
+    fun isAutoRestoreEligible(context: Context): Boolean {
+        val bp = getBootPrefs(context) ?: return false
+        return bp.getBoolean(KEY_OVERLAY_ENABLED, false) && bp.getBoolean(KEY_AUTO_START, true)
+    }
+
+    /**
+     * Direct-Boot-safe check for KeepAliveJobService / KeepAliveReceiver / CarNotificationListenerService.
+     */
+    fun isKeepAliveActive(context: Context): Boolean {
+        val bp = getBootPrefs(context) ?: return false
+        return bp.getBoolean(KEY_OVERLAY_ENABLED, false) && bp.getBoolean(KEY_KEEP_ALIVE, true)
+    }
+
+    private fun getBootPrefs(context: Context): SharedPreferences? {
+        bootPrefs?.let { return it }
+        return runCatching {
+            val ctx = context.applicationContext.createDeviceProtectedStorageContext()
+            ctx.getSharedPreferences(BOOT_PREF_NAME, Context.MODE_PRIVATE).also { bootPrefs = it }
+        }.getOrNull()
+    }
+
+    private fun mirrorBootPrefs(cfg: LyricsConfig) {
+        bootPrefs?.edit()
+            ?.putBoolean(KEY_OVERLAY_ENABLED, cfg.overlayEnabled)
+            ?.putBoolean(KEY_AUTO_START, cfg.autoStartOnBoot)
+            ?.putBoolean(KEY_KEEP_ALIVE, cfg.keepAliveEnabled)
+            ?.apply()
+    }
+
+    private fun load(): LyricsConfig {
+        return LyricsConfig(
+            overlayEnabled = prefs.getBoolean(KEY_OVERLAY_ENABLED, false),
+            fontSizeSp = prefs.getFloat(KEY_FONT_SIZE, 28f).coerceIn(LyricsConfig.MIN_FONT_SP, LyricsConfig.MAX_FONT_SP),
+            textColor = prefs.getInt(KEY_TEXT_COLOR, 0xFFFFFFFF.toInt()),
+            strokeEnabled = prefs.getBoolean(KEY_STROKE_ENABLED, true),
+            strokeColor = prefs.getInt(KEY_STROKE_COLOR, 0xFF000000.toInt()),
+            strokeWidthDp = prefs.getFloat(KEY_STROKE_WIDTH_DP, 2.5f)
+                .coerceIn(LyricsConfig.MIN_STROKE_DP, LyricsConfig.MAX_STROKE_DP),
+            bgAlphaPercent = prefs.getInt(KEY_BG_ALPHA, 52).coerceIn(0, 85),
+            twoLineMode = prefs.getBoolean(KEY_TWO_LINE, true),
+            showSongInfo = prefs.getBoolean(KEY_SHOW_SONG_INFO, true),
+            textGravity = prefs.getInt(KEY_TEXT_GRAVITY, LyricsConfig.GRAVITY_CENTER),
+            locked = prefs.getBoolean(KEY_LOCKED, false),
+            hideWhenPaused = prefs.getBoolean(KEY_HIDE_PAUSED, false),
+            hideOnPanorama = prefs.getBoolean(KEY_HIDE_PANORAMA, true),
+            autoStartOnBoot = prefs.getBoolean(KEY_AUTO_START, true),
+            keepAliveEnabled = prefs.getBoolean(KEY_KEEP_ALIVE, true),
+            onlineLyricsEnabled = prefs.getBoolean(KEY_ONLINE_LYRICS, true),
+            themeMode = prefs.getInt(KEY_THEME_MODE, LyricsConfig.THEME_FOLLOW_SYSTEM),
+            posXLand = prefs.getFloat(KEY_POS_X_LAND, 0.50f).coerceIn(0f, 1f),
+            posYLand = prefs.getFloat(KEY_POS_Y_LAND, 0.08f).coerceIn(0f, 1f),
+            posXPort = prefs.getFloat(KEY_POS_X_PORT, 0.50f).coerceIn(0f, 1f),
+            posYPort = prefs.getFloat(KEY_POS_Y_PORT, 0.10f).coerceIn(0f, 1f),
+            maxWidthPercent = prefs.getInt(KEY_MAX_WIDTH, 74).coerceIn(45, 95),
+            lyricOffsetMs = prefs.getLong(KEY_LYRIC_OFFSET, 0L).coerceIn(-15000L, 15000L),
+            letterSpacingEm = prefs.getFloat(KEY_LETTER_SPACING_EM, 0.0f)
+                .coerceIn(LyricsConfig.MIN_LETTER_SPACING_EM, LyricsConfig.MAX_LETTER_SPACING_EM),
+            lineSpacingDp = prefs.getFloat(KEY_LINE_SPACING_DP, 4.0f)
+                .coerceIn(LyricsConfig.MIN_LINE_SPACING_DP, LyricsConfig.MAX_LINE_SPACING_DP),
+            didixiaAvoidEnabled = prefs.getBoolean(KEY_DIDIXIA_AVOID_ENABLED, false),
+            didixiaOffsetDp = prefs.getFloat(KEY_DIDIXIA_OFFSET_DP, 0.0f)
+                .coerceIn(LyricsConfig.MIN_DIDIXIA_OFFSET_DP, LyricsConfig.MAX_DIDIXIA_OFFSET_DP),
+            didixiaGapWidthDp = prefs.getFloat(KEY_DIDIXIA_GAP_WIDTH_DP, 72.0f)
+                .coerceIn(LyricsConfig.MIN_DIDIXIA_GAP_DP, LyricsConfig.MAX_DIDIXIA_GAP_DP)
+        )
+    }
+
+    fun update(transform: (LyricsConfig) -> LyricsConfig) {
+        val next = transform(_config.value)
+        _config.value = next
+        if (::prefs.isInitialized) {
+            prefs.edit()
+                .putBoolean(KEY_OVERLAY_ENABLED, next.overlayEnabled)
+                .putFloat(KEY_FONT_SIZE, next.fontSizeSp.coerceIn(LyricsConfig.MIN_FONT_SP, LyricsConfig.MAX_FONT_SP))
+                .putInt(KEY_TEXT_COLOR, next.textColor)
+                .putBoolean(KEY_STROKE_ENABLED, next.strokeEnabled)
+                .putInt(KEY_STROKE_COLOR, next.strokeColor)
+                .putFloat(
+                    KEY_STROKE_WIDTH_DP,
+                    next.strokeWidthDp.coerceIn(LyricsConfig.MIN_STROKE_DP, LyricsConfig.MAX_STROKE_DP)
+                )
+                .putInt(KEY_BG_ALPHA, next.bgAlphaPercent.coerceIn(0, 85))
+                .putBoolean(KEY_TWO_LINE, next.twoLineMode)
+                .putBoolean(KEY_SHOW_SONG_INFO, next.showSongInfo)
+                .putInt(KEY_TEXT_GRAVITY, next.textGravity)
+                .putBoolean(KEY_LOCKED, next.locked)
+                .putBoolean(KEY_HIDE_PAUSED, next.hideWhenPaused)
+                .putBoolean(KEY_HIDE_PANORAMA, next.hideOnPanorama)
+                .putBoolean(KEY_AUTO_START, next.autoStartOnBoot)
+                .putBoolean(KEY_KEEP_ALIVE, next.keepAliveEnabled)
+                .putBoolean(KEY_ONLINE_LYRICS, next.onlineLyricsEnabled)
+                .putInt(KEY_THEME_MODE, next.themeMode)
+                .putFloat(KEY_POS_X_LAND, next.posXLand.coerceIn(0f, 1f))
+                .putFloat(KEY_POS_Y_LAND, next.posYLand.coerceIn(0f, 1f))
+                .putFloat(KEY_POS_X_PORT, next.posXPort.coerceIn(0f, 1f))
+                .putFloat(KEY_POS_Y_PORT, next.posYPort.coerceIn(0f, 1f))
+                .putInt(KEY_MAX_WIDTH, next.maxWidthPercent.coerceIn(45, 95))
+                .putLong(KEY_LYRIC_OFFSET, next.lyricOffsetMs.coerceIn(-15000L, 15000L))
+                .putFloat(
+                    KEY_LETTER_SPACING_EM,
+                    next.letterSpacingEm.coerceIn(
+                        LyricsConfig.MIN_LETTER_SPACING_EM,
+                        LyricsConfig.MAX_LETTER_SPACING_EM
+                    )
+                )
+                .putFloat(
+                    KEY_LINE_SPACING_DP,
+                    next.lineSpacingDp.coerceIn(
+                        LyricsConfig.MIN_LINE_SPACING_DP,
+                        LyricsConfig.MAX_LINE_SPACING_DP
+                    )
+                )
+                .putBoolean(KEY_DIDIXIA_AVOID_ENABLED, next.didixiaAvoidEnabled)
+                .putFloat(
+                    KEY_DIDIXIA_OFFSET_DP,
+                    next.didixiaOffsetDp.coerceIn(
+                        LyricsConfig.MIN_DIDIXIA_OFFSET_DP,
+                        LyricsConfig.MAX_DIDIXIA_OFFSET_DP
+                    )
+                )
+                .putFloat(
+                    KEY_DIDIXIA_GAP_WIDTH_DP,
+                    next.didixiaGapWidthDp.coerceIn(
+                        LyricsConfig.MIN_DIDIXIA_GAP_DP,
+                        LyricsConfig.MAX_DIDIXIA_GAP_DP
+                    )
+                )
+                .apply()
+        }
+        mirrorBootPrefs(next)
+    }
+}

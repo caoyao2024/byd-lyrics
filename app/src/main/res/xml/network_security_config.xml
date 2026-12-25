@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- Allow standard HTTPS for lyric APIs, and optional HTTP fallback only for legacy public lyric endpoints if needed -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">music.163.com</domain>
+        <domain includeSubdomains="true">lyrics.kugou.com</domain>
+    </domain-config>
+</network-security-config>

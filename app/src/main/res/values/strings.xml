@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">车机悬浮歌词</string>
+    <string name="app_subtitle">比亚迪 DiLink v2.2 · 四通道监听与自启动保活</string>
+    <string name="notification_listener_label">车机悬浮歌词（读取音乐与歌词）</string>
+    <string name="notif_channel_name">悬浮歌词服务</string>
+    <string name="notif_channel_desc">保持比亚迪车机平板悬浮歌词实时同步显示</string>
+    <string name="waiting_music_hint">正在等待车机音乐播放…</string>
+    <string name="no_lyrics_found">暂无歌词</string>
+    <string name="matching_lyrics">正在匹配歌词…</string>
+    <string name="drag_tip">按住悬浮歌词可自由拖动位置，轻点可快速调字号或锁定防误触</string>
+    <string name="locked_toast">悬浮歌词已锁定（触摸穿透），不会遮挡导航点击；可在通知栏或本应用解锁</string>
+    <string name="unlocked_toast">悬浮歌词已解锁，现在可直接在平板上拖拽位置</string>
+    <string name="byd_keep_alive_guide">为防止比亚迪车机后台清理或重启后歌词失效，建议完成：\n1. 点击第3项打开比亚迪「应用自启动管理」，允许「车机悬浮歌词」后台启动；\n2. 同时申请「忽略电池优化」并保持下方「后台防杀保活守护」开启；\n3. 车机若限制三方联网，可在第2项菜单中扫描 U 盘/车机本地 .lrc 歌词永久离线使用。</string>
+</resources>

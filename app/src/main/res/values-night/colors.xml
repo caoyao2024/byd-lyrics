@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Night theme: BYD DiLink anti-glare cockpit dark palette -->
+    <color name="bg_window">#0B1220</color>
+    <color name="bg_card">#141E33</color>
+    <color name="bg_card_elevated">#1C2A45</color>
+    <color name="stroke_card">#253657</color>
+    <color name="text_primary">#F3F7FF</color>
+    <color name="text_secondary">#9FB0CC</color>
+    <color name="text_hint">#7385A6</color>
+    <color name="accent_primary">#38BDF8</color>
+    <color name="accent_secondary">#0EA5E9</color>
+    <color name="accent_on_primary">#061527</color>
+    <color name="status_ok">#34D399</color>
+    <color name="status_ok_bg">#0D3B2E</color>
+    <color name="status_warn">#FBBF24</color>
+    <color name="status_warn_bg">#3E2E0C</color>
+    <color name="status_off">#94A3B8</color>
+    <color name="status_off_bg">#1E293B</color>
+    <color name="preview_canvas_start">#09101D</color>
+    <color name="preview_canvas_end">#13203A</color>
+</resources>

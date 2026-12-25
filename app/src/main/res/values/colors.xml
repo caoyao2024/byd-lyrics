@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Day theme: BYD DiLink crisp daylight palette -->
+    <color name="bg_window">#F2F5FA</color>
+    <color name="bg_card">#FFFFFF</color>
+    <color name="bg_card_elevated">#E8EFF8</color>
+    <color name="stroke_card">#DCE4F0</color>
+    <color name="text_primary">#111827</color>
+    <color name="text_secondary">#4B5563</color>
+    <color name="text_hint">#6B7280</color>
+    <color name="accent_primary">#0066CC</color>
+    <color name="accent_secondary">#0284C7</color>
+    <color name="accent_on_primary">#FFFFFF</color>
+    <color name="status_ok">#059669</color>
+    <color name="status_ok_bg">#D1FAE5</color>
+    <color name="status_warn">#D97706</color>
+    <color name="status_warn_bg">#FEF3C7</color>
+    <color name="status_off">#6B7280</color>
+    <color name="status_off_bg">#E5E7EB</color>
+    <color name="preview_canvas_start">#1E293B</color>
+    <color name="preview_canvas_end">#0F172A</color>
+</resources>

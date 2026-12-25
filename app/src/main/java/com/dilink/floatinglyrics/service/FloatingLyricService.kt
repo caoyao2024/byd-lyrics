@@ -1,0 +1,729 @@
+package com.dilink.floatinglyrics.service
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.provider.Settings
+import android.util.DisplayMetrics
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.dilink.floatinglyrics.R
+import com.dilink.floatinglyrics.data.LyricsConfig
+import com.dilink.floatinglyrics.data.LyricsPrefs
+import com.dilink.floatinglyrics.media.LyricDisplayState
+import com.dilink.floatinglyrics.media.MediaRepository
+import com.dilink.floatinglyrics.ui.MainActivity
+import com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+import com.dilink.floatinglyrics.util.PanoramaStateReader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Foreground service hosting the BYD DiLink floating lyrics overlay window (v2.1.0).
+ *
+ * Restores the proven v1.5.1 overlay windowing (currentWindowMetrics + FLAG_LAYOUT_IN_SCREEN)
+ * with smooth text fade and customizable outer stroke (StrokedLyricTextView), while keeping
+ * v2.0.0's 4-channel listener, 360-degree panorama avoidance, and multi-layer keep-alive.
+ */
+class FloatingLyricService : Service() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private lateinit var windowManager: WindowManager
+    private var overlayView: View? = null
+    private var layoutParams: WindowManager.LayoutParams? = null
+
+    private var rootContainer: LinearLayout? = null
+    private var tvSongHeader: StrokedLyricTextView? = null
+    private var tvPrimaryLyric: StrokedLyricTextView? = null
+    private var tvSecondaryLyric: StrokedLyricTextView? = null
+    private var quickActionBar: View? = null
+
+    private var wakeReceiverRegistered = false
+    private var isDragging = false
+    private var isPanoHidden = false
+    private var lastRenderedPrimary = ""
+    private var lastRenderedSecondary = ""
+    private var lastPrimaryLayoutSignature = ""
+
+    private val wakeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            MediaRepository.tickWatchdog(this@FloatingLyricService)
+            if (overlayView?.parent == null && Settings.canDrawOverlays(this@FloatingLyricService)) {
+                createOverlayWindow()
+            }
+        }
+    }
+
+    private val hideQuickBarRunnable = Runnable {
+        quickActionBar?.visibility = View.GONE
+    }
+
+    private val syncTickerRunnable = object : Runnable {
+        override fun run() {
+            MediaRepository.refreshDisplayState()
+            val snap = MediaRepository.snapshot.value
+            val delayMs = if (snap.isPlaying || snap.isDemoMode) 50L else 1000L
+            mainHandler.postDelayed(this, delayMs)
+        }
+    }
+
+    private val watchdogRunnable = object : Runnable {
+        override fun run() {
+            runCatching {
+                val cfg = LyricsPrefs.config.value
+                if (!cfg.overlayEnabled) {
+                    KeepAliveManager.syncKeepAliveSchedule(this@FloatingLyricService)
+                    stopSelf()
+                    return
+                }
+                MediaRepository.tickWatchdog(this@FloatingLyricService)
+
+                if (overlayView?.parent == null && Settings.canDrawOverlays(this@FloatingLyricService)) {
+                    createOverlayWindow()
+                }
+
+                val snap = MediaRepository.snapshot.value
+                val panoOpen = cfg.hideOnPanorama && !snap.isDemoMode && PanoramaStateReader.isOpen()
+                if (panoOpen != isPanoHidden) {
+                    isPanoHidden = panoOpen
+                    renderLyrics(MediaRepository.displayState.value, cfg)
+                }
+            }
+            mainHandler.postDelayed(this, WATCHDOG_MS)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        isRunning = true
+        LyricsPrefs.init(this)
+        MediaRepository.init(this)
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+        ensureNotificationChannel()
+        startForegroundCompat()
+        registerWakeReceiver()
+        MediaRepository.startChannels(this)
+        CarNotificationListenerService.requestRebindIfPermitted(this)
+        KeepAliveManager.syncKeepAliveSchedule(this)
+
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "请先授予「悬浮窗权限」后再开启悬浮歌词", Toast.LENGTH_LONG).show()
+            LyricsPrefs.update { it.copy(overlayEnabled = false) }
+            KeepAliveManager.syncKeepAliveSchedule(this)
+            stopSelf()
+            return
+        }
+
+        createOverlayWindow()
+        observeState()
+        mainHandler.post(syncTickerRunnable)
+        mainHandler.postDelayed(watchdogRunnable, WATCHDOG_MS)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                LyricsPrefs.update { it.copy(overlayEnabled = false) }
+                KeepAliveManager.syncKeepAliveSchedule(this)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_TOGGLE_LOCK -> {
+                val nowLocked = !LyricsPrefs.config.value.locked
+                LyricsPrefs.update { it.copy(locked = nowLocked) }
+                Toast.makeText(
+                    this,
+                    if (nowLocked) getString(R.string.locked_toast) else getString(R.string.unlocked_toast),
+                    Toast.LENGTH_SHORT
+                ).show()
+                updateNotification()
+            }
+            ACTION_SYNC -> {
+                MediaRepository.tickWatchdog(this)
+                if (overlayView?.parent == null && Settings.canDrawOverlays(this)) {
+                    createOverlayWindow()
+                }
+                applyConfigToOverlay(LyricsPrefs.config.value, reposition = !isDragging)
+                renderLyrics(MediaRepository.displayState.value, LyricsPrefs.config.value)
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        val cfg = LyricsPrefs.config.value
+        if (cfg.overlayEnabled && cfg.keepAliveEnabled && Settings.canDrawOverlays(this)) {
+            KeepAliveManager.scheduleImmediateRestart(this, 1500L)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyConfigToOverlay(LyricsPrefs.config.value, reposition = true)
+    }
+
+    override fun onDestroy() {
+        isRunning = false
+        mainHandler.removeCallbacksAndMessages(null)
+        serviceScope.cancel()
+        unregisterWakeReceiver()
+        removeOverlayWindow()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun registerWakeReceiver() {
+        if (wakeReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+        }
+        runCatching {
+            ContextCompat.registerReceiver(this, wakeReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            wakeReceiverRegistered = true
+        }
+    }
+
+    private fun unregisterWakeReceiver() {
+        if (!wakeReceiverRegistered) return
+        runCatching { unregisterReceiver(wakeReceiver) }
+        wakeReceiverRegistered = false
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun createOverlayWindow() {
+        if (overlayView?.parent != null) return
+        removeOverlayWindow()
+
+        val view = LayoutInflater.from(this).inflate(R.layout.view_floating_lyrics, null)
+        rootContainer = view.findViewById(R.id.floatingRoot)
+        tvSongHeader = view.findViewById(R.id.tvSongHeader)
+        tvPrimaryLyric = view.findViewById(R.id.tvPrimaryLyric)
+        tvSecondaryLyric = view.findViewById(R.id.tvSecondaryLyric)
+        quickActionBar = view.findViewById(R.id.quickActionBar)
+
+        view.findViewById<TextView>(R.id.btnFontMinus).setOnClickListener {
+            LyricsPrefs.update { cfg ->
+                cfg.copy(fontSizeSp = (cfg.fontSizeSp - 2f).coerceAtLeast(LyricsConfig.MIN_FONT_SP))
+            }
+            scheduleHideQuickBar()
+        }
+        view.findViewById<TextView>(R.id.btnFontPlus).setOnClickListener {
+            LyricsPrefs.update { cfg ->
+                cfg.copy(fontSizeSp = (cfg.fontSizeSp + 2f).coerceAtMost(LyricsConfig.MAX_FONT_SP))
+            }
+            scheduleHideQuickBar()
+        }
+        view.findViewById<TextView>(R.id.btnQuickLock).setOnClickListener {
+            quickActionBar?.visibility = View.GONE
+            LyricsPrefs.update { it.copy(locked = true) }
+            Toast.makeText(this, getString(R.string.locked_toast), Toast.LENGTH_LONG).show()
+            updateNotification()
+        }
+        view.findViewById<TextView>(R.id.btnQuickSettings).setOnClickListener {
+            quickActionBar?.visibility = View.GONE
+            val openIntent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            runCatching { startActivity(openIntent) }
+        }
+        view.findViewById<TextView>(R.id.btnQuickHide).setOnClickListener {
+            LyricsPrefs.update { it.copy(overlayEnabled = false) }
+            KeepAliveManager.syncKeepAliveSchedule(this)
+            stopSelf()
+        }
+
+        val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val (screenW, _) = getScreenSize()
+        val cfg = LyricsPrefs.config.value
+        val params = WindowManager.LayoutParams(
+            (screenW * cfg.maxWidthPercent / 100f).roundToInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            windowType,
+            buildWindowFlags(cfg.locked),
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }
+
+        val dragSlopPx = dpToPx(10f)
+        var initialTouchX = 0f
+        var initialTouchY = 0f
+        var initialWinX = 0
+        var initialWinY = 0
+        var moved = false
+
+        view.setOnTouchListener { v, event ->
+            if (LyricsPrefs.config.value.locked) return@setOnTouchListener false
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    initialTouchX = event.rawX
+                    initialTouchY = event.rawY
+                    initialWinX = params.x
+                    initialWinY = params.y
+                    moved = false
+                    isDragging = true
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - initialTouchX
+                    val dy = event.rawY - initialTouchY
+                    if (!moved && (abs(dx) > dragSlopPx || abs(dy) > dragSlopPx)) {
+                        moved = true
+                        quickActionBar?.visibility = View.GONE
+                    }
+                    if (moved) {
+                        val (sw, sh) = getScreenSize()
+                        val viewW = v.width.coerceAtLeast(params.width)
+                        val viewH = v.height.coerceAtLeast(dpToPx(64f).roundToInt())
+                        val maxX = (sw - viewW).coerceAtLeast(0)
+                        val maxY = (sh - viewH - dpToPx(24f).roundToInt()).coerceAtLeast(0)
+                        params.x = (initialWinX + dx.roundToInt()).coerceIn(0, maxX)
+                        params.y = (initialWinY + dy.roundToInt()).coerceIn(dpToPx(8f).roundToInt(), maxY)
+                        runCatching { windowManager.updateViewLayout(v, params) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    isDragging = false
+                    if (moved) {
+                        saveNormalizedPosition(params.x, params.y, v.width.coerceAtLeast(params.width), v.height)
+                    } else {
+                        toggleQuickBar()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        overlayView = view
+        layoutParams = params
+
+        runCatching {
+            windowManager.addView(view, params)
+            applyConfigToOverlay(cfg, reposition = true)
+            renderLyrics(MediaRepository.displayState.value, cfg)
+        }.onFailure {
+            MediaRepository.addLog("添加悬浮窗失败: ${it.message}")
+            overlayView = null
+            layoutParams = null
+        }
+    }
+
+    private fun removeOverlayWindow() {
+        val view = overlayView ?: return
+        runCatching { windowManager.removeView(view) }
+        overlayView = null
+        layoutParams = null
+    }
+
+    private fun observeState() {
+        serviceScope.launch {
+            LyricsPrefs.config.collectLatest { cfg ->
+                applyConfigToOverlay(cfg, reposition = !isDragging)
+                renderLyrics(MediaRepository.displayState.value, cfg)
+                updateNotification()
+            }
+        }
+        serviceScope.launch {
+            MediaRepository.displayState.collectLatest { state ->
+                renderLyrics(state, LyricsPrefs.config.value)
+            }
+        }
+    }
+
+    private fun applyConfigToOverlay(cfg: LyricsConfig, reposition: Boolean) {
+        val view = overlayView ?: return
+        val params = layoutParams ?: return
+        val (screenW, screenH) = getScreenSize()
+
+        val targetWidth = (screenW * cfg.maxWidthPercent / 100f)
+            .roundToInt()
+            .coerceAtLeast(dpToPx(260f).roundToInt())
+        params.width = targetWidth
+        params.flags = buildWindowFlags(cfg.locked)
+
+        if (cfg.locked) {
+            quickActionBar?.visibility = View.GONE
+        }
+
+        val gravity = when (cfg.textGravity) {
+            LyricsConfig.GRAVITY_LEFT -> Gravity.START
+            LyricsConfig.GRAVITY_RIGHT -> Gravity.END
+            else -> Gravity.CENTER_HORIZONTAL
+        }
+
+        val strokePx = dpToPx(cfg.strokeWidthDp)
+        val lineSpacingPx = dpToPx(cfg.lineSpacingDp)
+        val primaryTopMarginPx = dpToPx((cfg.lineSpacingDp * 0.5f).coerceAtLeast(2f)).roundToInt()
+        val secondaryTopMarginPx = lineSpacingPx.roundToInt()
+        val layoutSig = buildString {
+            append(cfg.fontSizeSp).append('|')
+            append(cfg.letterSpacingEm).append('|')
+            append(cfg.lineSpacingDp).append('|')
+            append(cfg.didixiaAvoidEnabled).append('|')
+            append(cfg.didixiaOffsetDp).append('|')
+            append(cfg.didixiaGapWidthDp).append('|')
+            append(cfg.maxWidthPercent).append('|')
+            append(cfg.textGravity)
+        }
+
+        tvSongHeader?.apply {
+            this.gravity = gravity
+            letterSpacing = cfg.letterSpacingEm * 0.5f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, (cfg.fontSizeSp * 0.48f).coerceIn(11f, 18f))
+            strokeEnabled = cfg.strokeEnabled
+            strokeColor = cfg.strokeColor
+            strokeWidthPx = strokePx * 0.65f
+        }
+
+        tvPrimaryLyric?.apply {
+            this.gravity = gravity
+            preserveMinHeight = true
+            if (lastPrimaryLayoutSignature != layoutSig) {
+                lastPrimaryLayoutSignature = layoutSig
+                resetMinHeightLatch()
+            }
+            letterSpacing = cfg.letterSpacingEm
+            extraLineSpacingPx = lineSpacingPx
+            didixiaAvoidEnabled = cfg.didixiaAvoidEnabled
+            didixiaOffsetPx = dpToPx(cfg.didixiaOffsetDp)
+            didixiaGapWidthPx = dpToPx(cfg.didixiaGapWidthDp)
+            showDidixiaGuide = false
+            (this.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                if (lp.topMargin != primaryTopMarginPx) {
+                    lp.topMargin = primaryTopMarginPx
+                    this.layoutParams = lp
+                }
+            }
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, cfg.fontSizeSp)
+            setTextColor(cfg.textColor)
+            strokeEnabled = cfg.strokeEnabled
+            strokeColor = cfg.strokeColor
+            strokeWidthPx = strokePx
+        }
+
+        tvSecondaryLyric?.apply {
+            this.gravity = gravity
+            letterSpacing = cfg.letterSpacingEm
+            (this.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                if (lp.topMargin != secondaryTopMarginPx) {
+                    lp.topMargin = secondaryTopMarginPx
+                    this.layoutParams = lp
+                }
+            }
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, (cfg.fontSizeSp * 0.72f).coerceIn(13f, 34f))
+            val r = Color.red(cfg.textColor)
+            val g = Color.green(cfg.textColor)
+            val b = Color.blue(cfg.textColor)
+            setTextColor(Color.argb(190, r, g, b))
+            strokeEnabled = cfg.strokeEnabled
+            strokeColor = cfg.strokeColor
+            strokeWidthPx = strokePx * 0.80f
+        }
+
+        rootContainer?.background = if (cfg.bgAlphaPercent <= 0) {
+            null
+        } else {
+            val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val baseBg = if (isNight) Color.rgb(10, 16, 28) else Color.rgb(16, 24, 38)
+            val alpha = (cfg.bgAlphaPercent * 255 / 100f).roundToInt().coerceIn(0, 230)
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpToPx(22f)
+                setColor(Color.argb(alpha, Color.red(baseBg), Color.green(baseBg), Color.blue(baseBg)))
+                setStroke(
+                    dpToPx(1f).roundToInt().coerceAtLeast(1),
+                    Color.argb((alpha * 0.35f).roundToInt(), 255, 255, 255)
+                )
+            }
+        }
+
+        if (reposition) {
+            val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val normX = if (isLand) cfg.posXLand else cfg.posXPort
+            val normY = if (isLand) cfg.posYLand else cfg.posYPort
+
+            val estHeight = view.height.takeIf { it > 0 } ?: dpToPx(88f).roundToInt()
+            val maxX = (screenW - targetWidth).coerceAtLeast(0)
+            val minY = dpToPx(8f).roundToInt()
+            val maxY = (screenH - estHeight - dpToPx(24f).roundToInt()).coerceAtLeast(minY)
+
+            params.x = (normX * maxX).roundToInt().coerceIn(0, maxX)
+            params.y = (minY + normY * (maxY - minY)).roundToInt().coerceIn(minY, maxY)
+        }
+
+        runCatching { windowManager.updateViewLayout(view, params) }
+    }
+
+    private fun renderLyrics(state: LyricDisplayState, cfg: LyricsConfig) {
+        val view = overlayView ?: return
+
+        val shouldHideForPause = cfg.hideWhenPaused && state.hasActiveTrack && !state.isPlaying
+        val shouldHide = shouldHideForPause || isPanoHidden
+        view.visibility = if (shouldHide) View.GONE else View.VISIBLE
+        if (shouldHide) return
+
+        tvSongHeader?.apply {
+            val showHeader = cfg.showSongInfo && state.songHeader.isNotBlank()
+            visibility = if (showHeader) View.VISIBLE else View.GONE
+            if (showHeader && text.toString() != state.songHeader) {
+                text = state.songHeader
+            }
+        }
+
+        tvPrimaryLyric?.apply {
+            if (state.primaryLine != lastRenderedPrimary) {
+                lastRenderedPrimary = state.primaryLine
+                animate().cancel()
+                alpha = 0.45f
+                text = state.primaryLine
+                animate().alpha(1f).setDuration(180L).start()
+            }
+        }
+
+        tvSecondaryLyric?.apply {
+            val showSecond = cfg.twoLineMode && state.secondaryLine.isNotBlank()
+            if (!showSecond) {
+                animate().cancel()
+                alpha = 1f
+                translationY = 0f
+                if (visibility != View.GONE) visibility = View.GONE
+                lastRenderedSecondary = ""
+            } else {
+                if (visibility != View.VISIBLE) visibility = View.VISIBLE
+                if (state.secondaryLine != lastRenderedSecondary) {
+                    val hadPrevSecond = lastRenderedSecondary.isNotEmpty()
+                    lastRenderedSecondary = state.secondaryLine
+                    animate().cancel()
+                    if (hadPrevSecond) {
+                        val glidePx = dpToPx(4f)
+                        animate()
+                            .alpha(0.15f)
+                            .setDuration(110L)
+                            .withEndAction {
+                                text = state.secondaryLine
+                                translationY = glidePx
+                                animate()
+                                    .alpha(1f)
+                                    .translationY(0f)
+                                    .setDuration(220L)
+                                    .start()
+                            }
+                            .start()
+                    } else {
+                        alpha = 1f
+                        translationY = 0f
+                        text = state.secondaryLine
+                    }
+                }
+            }
+        }
+    }
+
+    private fun saveNormalizedPosition(x: Int, y: Int, viewW: Int, viewH: Int) {
+        val (screenW, screenH) = getScreenSize()
+        val maxX = (screenW - viewW).coerceAtLeast(1)
+        val minY = dpToPx(8f).roundToInt()
+        val estH = viewH.takeIf { it > 0 } ?: dpToPx(88f).roundToInt()
+        val maxY = (screenH - estH - dpToPx(24f).roundToInt()).coerceAtLeast(minY + 1)
+
+        val normX = (x.toFloat() / maxX.toFloat()).coerceIn(0f, 1f)
+        val normY = ((y - minY).toFloat() / (maxY - minY).toFloat()).coerceIn(0f, 1f)
+        val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+        LyricsPrefs.update { cfg ->
+            if (isLand) cfg.copy(posXLand = normX, posYLand = normY)
+            else cfg.copy(posXPort = normX, posYPort = normY)
+        }
+    }
+
+    private fun toggleQuickBar() {
+        val bar = quickActionBar ?: return
+        if (bar.visibility == View.VISIBLE) {
+            bar.visibility = View.GONE
+            mainHandler.removeCallbacks(hideQuickBarRunnable)
+        } else {
+            bar.visibility = View.VISIBLE
+            scheduleHideQuickBar()
+        }
+    }
+
+    private fun scheduleHideQuickBar() {
+        mainHandler.removeCallbacks(hideQuickBarRunnable)
+        mainHandler.postDelayed(hideQuickBarRunnable, 3500L)
+    }
+
+    private fun buildWindowFlags(locked: Boolean): Int {
+        var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        if (locked) {
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
+        return flags
+    }
+
+    private fun getScreenSize(): Pair<Int, Int> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.currentWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            val dm = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.getRealMetrics(dm)
+            dm.widthPixels to dm.heightPixels
+        }
+    }
+
+    private fun dpToPx(dp: Float): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, resources.displayMetrics)
+
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.notif_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = getString(R.string.notif_channel_desc)
+                setShowBadge(false)
+            }
+            mgr.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val cfg = LyricsPrefs.config.value
+        val openIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val toggleLockIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, FloatingLyricService::class.java).apply { action = ACTION_TOGGLE_LOCK },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = PendingIntent.getService(
+            this,
+            2,
+            Intent(this, FloatingLyricService::class.java).apply { action = ACTION_STOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val statusText = if (cfg.locked) {
+            "悬浮歌词已锁定（穿透）· 四通道守护中 · ${cfg.fontSizeSp.roundToInt()}sp"
+        } else {
+            "悬浮歌词运行中（可拖）· 四通道守护中 · ${cfg.fontSizeSp.roundToInt()}sp"
+        }
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_music_note)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(statusText)
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentIntent(openIntent)
+            .addAction(0, if (cfg.locked) "解锁位置" else "锁定防误触", toggleLockIntent)
+            .addAction(0, "关闭悬浮窗", stopIntent)
+            .build()
+    }
+
+    private fun startForegroundCompat() {
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun updateNotification() {
+        val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        runCatching { mgr.notify(NOTIFICATION_ID, buildNotification()) }
+    }
+
+    companion object {
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
+        private const val CHANNEL_ID = "byd_floating_lyrics_channel"
+        private const val NOTIFICATION_ID = 10086
+        private const val WATCHDOG_MS = 2_000L
+
+        const val ACTION_STOP = "com.dilink.floatinglyrics.ACTION_STOP"
+        const val ACTION_SYNC = "com.dilink.floatinglyrics.ACTION_SYNC"
+        const val ACTION_TOGGLE_LOCK = "com.dilink.floatinglyrics.ACTION_TOGGLE_LOCK"
+
+        fun start(context: Context) {
+            val intent = Intent(context.applicationContext, FloatingLyricService::class.java)
+            runCatching { ContextCompat.startForegroundService(context.applicationContext, intent) }
+        }
+
+        fun sync(context: Context) {
+            if (!isRunning) return
+            val intent = Intent(context.applicationContext, FloatingLyricService::class.java).apply {
+                action = ACTION_SYNC
+            }
+            runCatching { ContextCompat.startForegroundService(context.applicationContext, intent) }
+        }
+
+        fun stop(context: Context) {
+            val intent = Intent(context.applicationContext, FloatingLyricService::class.java)
+            runCatching { context.applicationContext.stopService(intent) }
+        }
+    }
+}
