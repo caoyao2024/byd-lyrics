@@ -72,6 +72,8 @@ class FloatingLyricService : Service() {
     private var tvPrimaryLyric: StrokedLyricTextView? = null
     private var secondaryLyricViews: List<StrokedLyricTextView> = emptyList()
     private var quickActionBar: View? = null
+    private var didixiaQuickBar: View? = null
+    private var tvQuickDidixiaOffset: TextView? = null
 
     private var wakeReceiverRegistered = false
     private var isDragging = false
@@ -91,6 +93,7 @@ class FloatingLyricService : Service() {
 
     private val hideQuickBarRunnable = Runnable {
         quickActionBar?.visibility = View.GONE
+        didixiaQuickBar?.visibility = View.GONE
     }
 
     private val syncTickerRunnable = object : Runnable {
@@ -246,6 +249,8 @@ class FloatingLyricService : Service() {
             view.findViewById(R.id.tvSecondaryLyric4)
         )
         quickActionBar = view.findViewById(R.id.quickActionBar)
+        didixiaQuickBar = view.findViewById(R.id.didixiaQuickBar)
+        tvQuickDidixiaOffset = view.findViewById(R.id.tvQuickDidixiaOffset)
 
         view.findViewById<TextView>(R.id.btnFontMinus).setOnClickListener {
             LyricsPrefs.update { cfg ->
@@ -261,12 +266,14 @@ class FloatingLyricService : Service() {
         }
         view.findViewById<TextView>(R.id.btnQuickLock).setOnClickListener {
             quickActionBar?.visibility = View.GONE
+            didixiaQuickBar?.visibility = View.GONE
             LyricsPrefs.update { it.copy(locked = true) }
             Toast.makeText(this, getString(R.string.locked_toast), Toast.LENGTH_LONG).show()
             updateNotification()
         }
         view.findViewById<TextView>(R.id.btnQuickSettings).setOnClickListener {
             quickActionBar?.visibility = View.GONE
+            didixiaQuickBar?.visibility = View.GONE
             val openIntent = Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
@@ -278,6 +285,34 @@ class FloatingLyricService : Service() {
             MediaRepository.stopChannels()
             stopSelf()
         }
+
+        // Live Didixia offset & gap width quick nudges directly below the floating window
+        fun nudgeDidixiaOffset(deltaDp: Float) {
+            LyricsPrefs.update { cfg ->
+                val next = (cfg.didixiaOffsetDp + deltaDp)
+                    .coerceIn(LyricsConfig.MIN_DIDIXIA_OFFSET_DP, LyricsConfig.MAX_DIDIXIA_OFFSET_DP)
+                cfg.copy(didixiaOffsetDp = next)
+            }
+            scheduleHideQuickBar()
+        }
+        fun nudgeDidixiaGap(deltaDp: Float) {
+            LyricsPrefs.update { cfg ->
+                val next = (cfg.didixiaGapWidthDp + deltaDp)
+                    .coerceIn(LyricsConfig.MIN_DIDIXIA_GAP_DP, LyricsConfig.MAX_DIDIXIA_GAP_DP)
+                cfg.copy(didixiaGapWidthDp = next)
+            }
+            scheduleHideQuickBar()
+        }
+        view.findViewById<TextView>(R.id.btnQuickDidixiaLeftBig).setOnClickListener { nudgeDidixiaOffset(-15f) }
+        view.findViewById<TextView>(R.id.btnQuickDidixiaLeft).setOnClickListener { nudgeDidixiaOffset(-5f) }
+        view.findViewById<TextView>(R.id.tvQuickDidixiaOffset).setOnClickListener {
+            LyricsPrefs.update { it.copy(didixiaOffsetDp = 0f) }
+            scheduleHideQuickBar()
+        }
+        view.findViewById<TextView>(R.id.btnQuickDidixiaRight).setOnClickListener { nudgeDidixiaOffset(5f) }
+        view.findViewById<TextView>(R.id.btnQuickDidixiaRightBig).setOnClickListener { nudgeDidixiaOffset(15f) }
+        view.findViewById<TextView>(R.id.btnQuickDidixiaGapMinus).setOnClickListener { nudgeDidixiaGap(-8f) }
+        view.findViewById<TextView>(R.id.btnQuickDidixiaGapPlus).setOnClickListener { nudgeDidixiaGap(8f) }
 
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -323,6 +358,7 @@ class FloatingLyricService : Service() {
                     if (!moved && (abs(dx) > dragSlopPx || abs(dy) > dragSlopPx)) {
                         moved = true
                         quickActionBar?.visibility = View.GONE
+                        didixiaQuickBar?.visibility = View.GONE
                     }
                     if (moved) {
                         val (sw, sh) = getScreenSize()
@@ -377,6 +413,8 @@ class FloatingLyricService : Service() {
         tvPrimaryLyric = null
         secondaryLyricViews = emptyList()
         quickActionBar = null
+        didixiaQuickBar = null
+        tvQuickDidixiaOffset = null
         lastRenderedPrimary = ""
         lastRenderedUpcoming.fill("")
     }
@@ -409,7 +447,21 @@ class FloatingLyricService : Service() {
 
         if (cfg.locked) {
             quickActionBar?.visibility = View.GONE
+            didixiaQuickBar?.visibility = View.GONE
+        } else if (quickActionBar?.visibility == View.VISIBLE) {
+            didixiaQuickBar?.visibility = if (cfg.didixiaAvoidEnabled) View.VISIBLE else View.GONE
         }
+
+        val offInt = cfg.didixiaOffsetDp.roundToInt()
+        tvQuickDidixiaOffset?.text = if (offInt == 0) {
+            "迪迪虾 0dp"
+        } else {
+            String.format(java.util.Locale.US, "迪迪虾 %+ddp", offInt)
+        }
+
+        val padHPx = dpToPx(cfg.overlayPaddingHDp).roundToInt()
+        val padVPx = dpToPx(cfg.overlayPaddingVDp).roundToInt()
+        rootContainer?.setPadding(padHPx, padVPx, padHPx, padVPx)
 
         val gravity = when (cfg.textGravity) {
             LyricsConfig.GRAVITY_LEFT -> Gravity.START
@@ -430,6 +482,8 @@ class FloatingLyricService : Service() {
             append(cfg.didixiaOffsetDp).append('|')
             append(cfg.didixiaGapWidthDp).append('|')
             append(cfg.maxWidthPercent).append('|')
+            append(cfg.overlayPaddingHDp).append('|')
+            append(cfg.overlayPaddingVDp).append('|')
             append(cfg.textGravity).append('|')
             append(headerVisible)
         }
@@ -469,7 +523,10 @@ class FloatingLyricService : Service() {
 
         applyDidixiaToFirstVisibleRow(headerVisible, cfg)
 
-        val baseSecSp = (cfg.fontSizeSp * 0.72f).coerceIn(13f, 34f)
+        val baseSecSp = cfg.secondaryFontSizeSp.coerceIn(
+            LyricsConfig.MIN_SECONDARY_FONT_SP,
+            LyricsConfig.MAX_SECONDARY_FONT_SP
+        )
         val baseSecAlpha = Color.alpha(cfg.secondaryTextColor)
         val baseSecR = Color.red(cfg.secondaryTextColor)
         val baseSecG = Color.green(cfg.secondaryTextColor)
@@ -486,7 +543,7 @@ class FloatingLyricService : Service() {
                     tv.layoutParams = lp
                 }
             }
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, (baseSecSp * sizeSteps[idx]).coerceIn(12f, 34f))
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, (baseSecSp * sizeSteps[idx]).coerceIn(10f, 44f))
             val steppedAlpha = (baseSecAlpha * alphaSteps[idx]).roundToInt().coerceIn(0, 255)
             tv.setTextColor(Color.argb(steppedAlpha, baseSecR, baseSecG, baseSecB))
             tv.strokeEnabled = cfg.strokeEnabled
@@ -634,16 +691,19 @@ class FloatingLyricService : Service() {
         val bar = quickActionBar ?: return
         if (bar.visibility == View.VISIBLE) {
             bar.visibility = View.GONE
+            didixiaQuickBar?.visibility = View.GONE
             mainHandler.removeCallbacks(hideQuickBarRunnable)
         } else {
             bar.visibility = View.VISIBLE
+            didixiaQuickBar?.visibility = if (LyricsPrefs.config.value.didixiaAvoidEnabled) View.VISIBLE else View.GONE
             scheduleHideQuickBar()
         }
     }
 
     private fun scheduleHideQuickBar() {
         mainHandler.removeCallbacks(hideQuickBarRunnable)
-        mainHandler.postDelayed(hideQuickBarRunnable, 3500L)
+        val timeoutMs = if (LyricsPrefs.config.value.didixiaAvoidEnabled) 6000L else 3500L
+        mainHandler.postDelayed(hideQuickBarRunnable, timeoutMs)
     }
 
     private fun buildWindowFlags(locked: Boolean): Int {

@@ -15,6 +15,7 @@ data class DualColorPreset(
 data class LyricsConfig(
     val overlayEnabled: Boolean = false,
     val fontSizeSp: Float = 28f,
+    val secondaryFontSizeSp: Float = 20f,
     val textColor: Int = 0xFFFFFFFF.toInt(),
     val secondaryTextColor: Int = 0xFFBAE6FD.toInt(),
     val headerTextColor: Int = 0xCCFFFFFF.toInt(),
@@ -41,6 +42,8 @@ data class LyricsConfig(
     val posXPort: Float = 0.50f,
     val posYPort: Float = 0.10f,
     val maxWidthPercent: Int = 74,
+    val overlayPaddingHDp: Float = 20f,
+    val overlayPaddingVDp: Float = 12f,
     val lyricOffsetMs: Long = 0L,
     val letterSpacingEm: Float = 0.0f,
     val lineSpacingDp: Float = 4.0f,
@@ -72,8 +75,17 @@ data class LyricsConfig(
         const val MIN_FONT_SP = 16f
         const val MAX_FONT_SP = 52f
 
+        const val MIN_SECONDARY_FONT_SP = 12f
+        const val MAX_SECONDARY_FONT_SP = 44f
+
         const val MIN_HEADER_FONT_SP = 10f
         const val MAX_HEADER_FONT_SP = 28f
+
+        const val MIN_OVERLAY_PADDING_H_DP = 0f
+        const val MAX_OVERLAY_PADDING_H_DP = 48f
+
+        const val MIN_OVERLAY_PADDING_V_DP = 0f
+        const val MAX_OVERLAY_PADDING_V_DP = 36f
 
         const val MIN_STROKE_DP = 1.0f
         const val MAX_STROKE_DP = 6.0f
@@ -144,6 +156,7 @@ object LyricsPrefs {
 
     private const val KEY_OVERLAY_ENABLED = "overlay_enabled"
     private const val KEY_FONT_SIZE = "font_size_sp"
+    private const val KEY_SECONDARY_FONT_SIZE = "secondary_font_size_sp"
     private const val KEY_TEXT_COLOR = "text_color"
     private const val KEY_SECONDARY_TEXT_COLOR = "secondary_text_color"
     private const val KEY_HEADER_TEXT_COLOR = "header_text_color"
@@ -170,6 +183,8 @@ object LyricsPrefs {
     private const val KEY_POS_X_PORT = "pos_x_port"
     private const val KEY_POS_Y_PORT = "pos_y_port"
     private const val KEY_MAX_WIDTH = "max_width_percent"
+    private const val KEY_OVERLAY_PADDING_H_DP = "overlay_padding_h_dp"
+    private const val KEY_OVERLAY_PADDING_V_DP = "overlay_padding_v_dp"
     private const val KEY_LYRIC_OFFSET = "lyric_offset_ms"
     private const val KEY_LETTER_SPACING_EM = "letter_spacing_em"
     private const val KEY_LINE_SPACING_DP = "line_spacing_dp"
@@ -238,9 +253,20 @@ object LyricsPrefs {
             defaultLines
         }.coerceIn(LyricsConfig.MIN_LYRIC_LINES, LyricsConfig.MAX_LYRIC_LINES)
 
+        val primarySp = prefs.getFloat(KEY_FONT_SIZE, 28f)
+            .coerceIn(LyricsConfig.MIN_FONT_SP, LyricsConfig.MAX_FONT_SP)
+        val defaultSecondarySp = (primarySp * 0.72f)
+            .coerceIn(LyricsConfig.MIN_SECONDARY_FONT_SP, LyricsConfig.MAX_SECONDARY_FONT_SP)
+        val secondarySp = if (prefs.contains(KEY_SECONDARY_FONT_SIZE)) {
+            prefs.getFloat(KEY_SECONDARY_FONT_SIZE, defaultSecondarySp)
+        } else {
+            defaultSecondarySp
+        }.coerceIn(LyricsConfig.MIN_SECONDARY_FONT_SP, LyricsConfig.MAX_SECONDARY_FONT_SP)
+
         return LyricsConfig(
             overlayEnabled = prefs.getBoolean(KEY_OVERLAY_ENABLED, false),
-            fontSizeSp = prefs.getFloat(KEY_FONT_SIZE, 28f).coerceIn(LyricsConfig.MIN_FONT_SP, LyricsConfig.MAX_FONT_SP),
+            fontSizeSp = primarySp,
+            secondaryFontSizeSp = secondarySp,
             textColor = prefs.getInt(KEY_TEXT_COLOR, 0xFFFFFFFF.toInt()),
             secondaryTextColor = prefs.getInt(KEY_SECONDARY_TEXT_COLOR, 0xFFBAE6FD.toInt()),
             headerTextColor = prefs.getInt(KEY_HEADER_TEXT_COLOR, 0xCCFFFFFF.toInt()),
@@ -269,6 +295,10 @@ object LyricsPrefs {
             posXPort = prefs.getFloat(KEY_POS_X_PORT, 0.50f).coerceIn(0f, 1f),
             posYPort = prefs.getFloat(KEY_POS_Y_PORT, 0.10f).coerceIn(0f, 1f),
             maxWidthPercent = prefs.getInt(KEY_MAX_WIDTH, 74).coerceIn(45, 95),
+            overlayPaddingHDp = prefs.getFloat(KEY_OVERLAY_PADDING_H_DP, 20f)
+                .coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_H_DP, LyricsConfig.MAX_OVERLAY_PADDING_H_DP),
+            overlayPaddingVDp = prefs.getFloat(KEY_OVERLAY_PADDING_V_DP, 12f)
+                .coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_V_DP, LyricsConfig.MAX_OVERLAY_PADDING_V_DP),
             lyricOffsetMs = prefs.getLong(KEY_LYRIC_OFFSET, 0L).coerceIn(-15000L, 15000L),
             letterSpacingEm = prefs.getFloat(KEY_LETTER_SPACING_EM, 0.0f)
                 .coerceIn(LyricsConfig.MIN_LETTER_SPACING_EM, LyricsConfig.MAX_LETTER_SPACING_EM),
@@ -290,6 +320,10 @@ object LyricsPrefs {
             prefs.edit()
                 .putBoolean(KEY_OVERLAY_ENABLED, next.overlayEnabled)
                 .putFloat(KEY_FONT_SIZE, next.fontSizeSp.coerceIn(LyricsConfig.MIN_FONT_SP, LyricsConfig.MAX_FONT_SP))
+                .putFloat(
+                    KEY_SECONDARY_FONT_SIZE,
+                    next.secondaryFontSizeSp.coerceIn(LyricsConfig.MIN_SECONDARY_FONT_SP, LyricsConfig.MAX_SECONDARY_FONT_SP)
+                )
                 .putInt(KEY_TEXT_COLOR, next.textColor)
                 .putInt(KEY_SECONDARY_TEXT_COLOR, next.secondaryTextColor)
                 .putInt(KEY_HEADER_TEXT_COLOR, next.headerTextColor)
@@ -325,6 +359,14 @@ object LyricsPrefs {
                 .putFloat(KEY_POS_X_PORT, next.posXPort.coerceIn(0f, 1f))
                 .putFloat(KEY_POS_Y_PORT, next.posYPort.coerceIn(0f, 1f))
                 .putInt(KEY_MAX_WIDTH, next.maxWidthPercent.coerceIn(45, 95))
+                .putFloat(
+                    KEY_OVERLAY_PADDING_H_DP,
+                    next.overlayPaddingHDp.coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_H_DP, LyricsConfig.MAX_OVERLAY_PADDING_H_DP)
+                )
+                .putFloat(
+                    KEY_OVERLAY_PADDING_V_DP,
+                    next.overlayPaddingVDp.coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_V_DP, LyricsConfig.MAX_OVERLAY_PADDING_V_DP)
+                )
                 .putLong(KEY_LYRIC_OFFSET, next.lyricOffsetMs.coerceIn(-15000L, 15000L))
                 .putFloat(
                     KEY_LETTER_SPACING_EM,

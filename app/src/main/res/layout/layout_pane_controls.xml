@@ -375,11 +375,45 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- Letter Spacing -->
+            <!-- Secondary (Upcoming) Lyric Font Size -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="78dp"
+                    android:layout_height="wrap_content"
+                    android:text="待播字号"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderSecondaryFontSize"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1"
+                    android:value="20"
+                    android:valueFrom="12"
+                    android:valueTo="44" />
+
+                <TextView
+                    android:id="@+id/tvSecondaryFontSizeValue"
+                    android:layout_width="58dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:text="20 sp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- Letter Spacing -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -440,6 +474,74 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:text="4 dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- Overlay Horizontal Padding -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="78dp"
+                    android:layout_height="wrap_content"
+                    android:text="左右内边距"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderOverlayPaddingH"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="2"
+                    android:value="20"
+                    android:valueFrom="0"
+                    android:valueTo="48" />
+
+                <TextView
+                    android:id="@+id/tvOverlayPaddingHValue"
+                    android:layout_width="58dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:text="20 dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- Overlay Vertical Padding -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="78dp"
+                    android:layout_height="wrap_content"
+                    android:text="上下内边距"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderOverlayPaddingV"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="2"
+                    android:value="12"
+                    android:valueFrom="0"
+                    android:valueTo="36" />
+
+                <TextView
+                    android:id="@+id/tvOverlayPaddingVValue"
+                    android:layout_width="58dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:text="12 dp"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -517,7 +619,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="自动避让悬浮窗最顶部一行（开歌名避让歌名行，关歌名避让首行歌词）"
+                        android:text="开启后回到车机桌面轻点悬浮窗，即可在悬浮窗下方直接微调留白偏移与宽度，实时对齐迪迪虾头像"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
                 </LinearLayout>

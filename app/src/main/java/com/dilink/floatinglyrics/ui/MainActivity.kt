@@ -437,6 +437,11 @@ class MainActivity : AppCompatActivity() {
                 cfg.copy(fontSizeSp = (cfg.fontSizeSp + 2f).coerceAtMost(LyricsConfig.MAX_FONT_SP))
             }
         }
+        ctrl.sliderSecondaryFontSize.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                LyricsPrefs.update { it.copy(secondaryFontSizeSp = value) }
+            }
+        }
         ctrl.sliderLetterSpacing.addOnChangeListener { _, value, fromUser ->
             if (fromUser) {
                 LyricsPrefs.update { it.copy(letterSpacingEm = value.roundToInt() / 100f) }
@@ -445,6 +450,16 @@ class MainActivity : AppCompatActivity() {
         ctrl.sliderLineSpacing.addOnChangeListener { _, value, fromUser ->
             if (fromUser) {
                 LyricsPrefs.update { it.copy(lineSpacingDp = value) }
+            }
+        }
+        ctrl.sliderOverlayPaddingH.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                LyricsPrefs.update { it.copy(overlayPaddingHDp = value) }
+            }
+        }
+        ctrl.sliderOverlayPaddingV.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                LyricsPrefs.update { it.copy(overlayPaddingVDp = value) }
             }
         }
 
@@ -755,6 +770,11 @@ class MainActivity : AppCompatActivity() {
         ctrl.tvFontSizeValue.text = "${cfg.fontSizeSp.roundToInt()} sp"
         ctrl.sliderFontSize.value = cfg.fontSizeSp.coerceIn(LyricsConfig.MIN_FONT_SP, LyricsConfig.MAX_FONT_SP)
 
+        val secSp = cfg.secondaryFontSizeSp.roundToInt()
+            .coerceIn(LyricsConfig.MIN_SECONDARY_FONT_SP.toInt(), LyricsConfig.MAX_SECONDARY_FONT_SP.toInt())
+        ctrl.sliderSecondaryFontSize.value = secSp.toFloat()
+        ctrl.tvSecondaryFontSizeValue.text = "$secSp sp"
+
         // Snap typography and Didixia sliders to exact integer multiples of stepSize
         val lsSteps = ((cfg.letterSpacingEm * 100f / 2f).roundToInt() * 2).coerceIn(0, 40)
         ctrl.sliderLetterSpacing.value = lsSteps.toFloat()
@@ -763,6 +783,16 @@ class MainActivity : AppCompatActivity() {
         val lineSp = cfg.lineSpacingDp.roundToInt().coerceIn(0, 32)
         ctrl.sliderLineSpacing.value = lineSp.toFloat()
         ctrl.tvLineSpacingValue.text = "$lineSp dp"
+
+        val padH = ((cfg.overlayPaddingHDp / 2f).roundToInt() * 2)
+            .coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_H_DP.toInt(), LyricsConfig.MAX_OVERLAY_PADDING_H_DP.toInt())
+        ctrl.sliderOverlayPaddingH.value = padH.toFloat()
+        ctrl.tvOverlayPaddingHValue.text = "$padH dp"
+
+        val padV = ((cfg.overlayPaddingVDp / 2f).roundToInt() * 2)
+            .coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_V_DP.toInt(), LyricsConfig.MAX_OVERLAY_PADDING_V_DP.toInt())
+        ctrl.sliderOverlayPaddingV.value = padV.toFloat()
+        ctrl.tvOverlayPaddingVValue.text = "$padV dp"
 
         val isLand = isLandscape()
         val xPct = ((if (isLand) cfg.posXLand else cfg.posXPort) * 100f).roundToInt().coerceIn(0, 100)
@@ -981,7 +1011,7 @@ class MainActivity : AppCompatActivity() {
             "第五行歌词预览 · 行车一眼全掌握"
         )
         val maxUpcoming = (cfg.lyricLineCount - 1).coerceIn(0, previewUpcomingViews.size)
-        val baseSecSp = (cfg.fontSizeSp * previewScale * 0.70f).coerceIn(11f, 24f)
+        val baseSecSp = (cfg.secondaryFontSizeSp * previewScale).coerceIn(9f, 34f)
         val baseSecAlpha = Color.alpha(cfg.secondaryTextColor)
         val baseSecR = Color.red(cfg.secondaryTextColor)
         val baseSecG = Color.green(cfg.secondaryTextColor)
@@ -1006,13 +1036,19 @@ class MainActivity : AppCompatActivity() {
             tv.strokeWidthPx = baseStrokePx * 0.80f
             val steppedAlpha = (baseSecAlpha * alphaSteps[idx]).roundToInt().coerceIn(0, 255)
             tv.setTextColor(Color.argb(steppedAlpha, baseSecR, baseSecG, baseSecB))
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, (baseSecSp * sizeSteps[idx]).coerceIn(10f, 24f))
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, (baseSecSp * sizeSteps[idx]).coerceIn(9f, 34f))
             val lineText = state.upcomingLines.getOrNull(idx)
                 ?.takeIf { it.isNotBlank() }
                 ?: if (idx == 0 && state.secondaryLine.isNotBlank()) state.secondaryLine else previewFallbacks[idx]
             if (tv.text.toString() != lineText) {
                 tv.text = lineText
             }
+        }
+
+        val padHPreview = (dpToPx(cfg.overlayPaddingHDp) * previewScale).roundToInt()
+        val padVPreview = (dpToPx(cfg.overlayPaddingVDp) * previewScale).roundToInt()
+        if (status.previewPill.paddingLeft != padHPreview || status.previewPill.paddingTop != padVPreview) {
+            status.previewPill.setPadding(padHPreview, padVPreview, padHPreview, padVPreview)
         }
 
         if (lastPreviewBgAlpha != cfg.bgAlphaPercent) {
@@ -1266,7 +1302,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine(lastCrash.trim())
                 appendLine()
             }
-            appendLine("=== 四通道媒体监听状态 (v2.5.0) ===")
+            appendLine("=== 四通道媒体监听状态 (v2.6.0) ===")
             appendLine("当前生效源：${ch.activeSourceLabel}")
             appendLine("① 比亚迪媒体中继(BydMediaChannel)：${ch.bydStatus}")
             appendLine("② 标准 MediaSession：${ch.sessionStatus}")
@@ -1276,7 +1312,9 @@ class MainActivity : AppCompatActivity() {
             appendLine("=== 排版与避让配置 ===")
             appendLine(
                 "行数=${cfg.lyricLineCount}行 | 特效=${LyricTransitionAnimator.effectLabel(cfg.lyricTransitionEffect)} | " +
-                    "字号=${cfg.fontSizeSp.roundToInt()}sp | 字间距=${String.format(Locale.US, "%.2f", cfg.letterSpacingEm)}em | " +
+                    "主字号=${cfg.fontSizeSp.roundToInt()}sp | 待播字号=${cfg.secondaryFontSizeSp.roundToInt()}sp | " +
+                    "内边距=${cfg.overlayPaddingHDp.roundToInt()}x${cfg.overlayPaddingVDp.roundToInt()}dp | " +
+                    "字间距=${String.format(Locale.US, "%.2f", cfg.letterSpacingEm)}em | " +
                     "行间距=${cfg.lineSpacingDp.roundToInt()}dp | 迪迪虾避让=" +
                     if (cfg.didixiaAvoidEnabled) {
                         "开(偏移${cfg.didixiaOffsetDp.roundToInt()}dp, 宽${cfg.didixiaGapWidthDp.roundToInt()}dp)"
