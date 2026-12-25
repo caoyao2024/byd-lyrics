@@ -452,16 +452,6 @@ class MainActivity : AppCompatActivity() {
                 LyricsPrefs.update { it.copy(lineSpacingDp = value) }
             }
         }
-        ctrl.sliderOverlayPaddingH.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                LyricsPrefs.update { it.copy(overlayPaddingHDp = value) }
-            }
-        }
-        ctrl.sliderOverlayPaddingV.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                LyricsPrefs.update { it.copy(overlayPaddingVDp = value) }
-            }
-        }
 
         // Didixia first-line voice avatar avoidance controls
         ctrl.switchDidixiaAvoid.setOnCheckedChangeListener { _, isChecked ->
@@ -527,7 +517,7 @@ class MainActivity : AppCompatActivity() {
         }
         ctrl.sliderPosY.addOnChangeListener { _, value, fromUser ->
             if (fromUser) {
-                val normY = (value / 100f).coerceIn(0f, 1f)
+                val normY = (value / 100f).coerceIn(LyricsConfig.MIN_POS_Y, LyricsConfig.MAX_POS_Y)
                 val isLand = isLandscape()
                 LyricsPrefs.update { cfg ->
                     if (isLand) cfg.copy(posYLand = normY) else cfg.copy(posYPort = normY)
@@ -791,19 +781,9 @@ class MainActivity : AppCompatActivity() {
         ctrl.sliderLineSpacing.value = lineSp.toFloat()
         ctrl.tvLineSpacingValue.text = "$lineSp dp"
 
-        val padH = ((cfg.overlayPaddingHDp / 2f).roundToInt() * 2)
-            .coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_H_DP.toInt(), LyricsConfig.MAX_OVERLAY_PADDING_H_DP.toInt())
-        ctrl.sliderOverlayPaddingH.value = padH.toFloat()
-        ctrl.tvOverlayPaddingHValue.text = "$padH dp"
-
-        val padV = ((cfg.overlayPaddingVDp / 2f).roundToInt() * 2)
-            .coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_V_DP.toInt(), LyricsConfig.MAX_OVERLAY_PADDING_V_DP.toInt())
-        ctrl.sliderOverlayPaddingV.value = padV.toFloat()
-        ctrl.tvOverlayPaddingVValue.text = "$padV dp"
-
         val isLand = isLandscape()
         val xPct = ((if (isLand) cfg.posXLand else cfg.posXPort) * 100f).roundToInt().coerceIn(0, 100)
-        val yPct = ((if (isLand) cfg.posYLand else cfg.posYPort) * 100f).roundToInt().coerceIn(0, 100)
+        val yPct = ((if (isLand) cfg.posYLand else cfg.posYPort) * 100f).roundToInt().coerceIn(-5, 100)
         ctrl.sliderPosX.value = xPct.toFloat()
         ctrl.tvPosXValue.text = "$xPct%"
         ctrl.sliderPosY.value = yPct.toFloat()
@@ -1061,12 +1041,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val padHPreview = (dpToPx(cfg.overlayPaddingHDp) * previewScale).roundToInt()
-        val padVPreview = (dpToPx(cfg.overlayPaddingVDp) * previewScale).roundToInt()
-        if (status.previewPill.paddingLeft != padHPreview || status.previewPill.paddingTop != padVPreview) {
-            status.previewPill.setPadding(padHPreview, padVPreview, padHPreview, padVPreview)
-        }
-
         if (lastPreviewBgAlpha != cfg.bgAlphaPercent) {
             lastPreviewBgAlpha = cfg.bgAlphaPercent
             status.previewPill.background = if (cfg.bgAlphaPercent <= 0) {
@@ -1318,7 +1292,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine(lastCrash.trim())
                 appendLine()
             }
-            appendLine("=== 四通道媒体监听状态 (v2.6.2) ===")
+            appendLine("=== 四通道媒体监听状态 (v2.6.3) ===")
             appendLine("当前生效源：${ch.activeSourceLabel}")
             appendLine("① 比亚迪媒体中继(BydMediaChannel)：${ch.bydStatus}")
             appendLine("② 标准 MediaSession：${ch.sessionStatus}")
@@ -1330,8 +1304,7 @@ class MainActivity : AppCompatActivity() {
             appendLine(
                 "行数=${cfg.lyricLineCount}行 | 特效=${LyricTransitionAnimator.effectLabel(cfg.lyricTransitionEffect)} | " +
                     "主字号=${cfg.fontSizeSp.roundToInt()}sp | 待播字号=${cfg.secondaryFontSizeSp.roundToInt()}sp | " +
-                    "固定高度=$heightLabel | 内边距=${cfg.overlayPaddingHDp.roundToInt()}x${cfg.overlayPaddingVDp.roundToInt()}dp | " +
-                    "字间距=${String.format(Locale.US, "%.2f", cfg.letterSpacingEm)}em | " +
+                    "固定高度=$heightLabel | 字间距=${String.format(Locale.US, "%.2f", cfg.letterSpacingEm)}em | " +
                     "行间距=${cfg.lineSpacingDp.roundToInt()}dp | 迪迪虾避让=" +
                     if (cfg.didixiaAvoidEnabled) {
                         "开(偏移${cfg.didixiaOffsetDp.roundToInt()}dp, 宽${cfg.didixiaGapWidthDp.roundToInt()}dp)"

@@ -43,8 +43,6 @@ data class LyricsConfig(
     val posYPort: Float = 0.10f,
     val maxWidthPercent: Int = 74,
     val overlayHeightDp: Int = 0,
-    val overlayPaddingHDp: Float = 20f,
-    val overlayPaddingVDp: Float = 12f,
     val lyricOffsetMs: Long = 0L,
     val letterSpacingEm: Float = 0.0f,
     val lineSpacingDp: Float = 4.0f,
@@ -85,11 +83,8 @@ data class LyricsConfig(
         const val MIN_OVERLAY_HEIGHT_DP = 60
         const val MAX_OVERLAY_HEIGHT_DP = 320
 
-        const val MIN_OVERLAY_PADDING_H_DP = 0f
-        const val MAX_OVERLAY_PADDING_H_DP = 48f
-
-        const val MIN_OVERLAY_PADDING_V_DP = 0f
-        const val MAX_OVERLAY_PADDING_V_DP = 36f
+        const val MIN_POS_Y = -0.05f
+        const val MAX_POS_Y = 1.0f
 
         const val MIN_STROKE_DP = 1.0f
         const val MAX_STROKE_DP = 6.0f
@@ -188,8 +183,6 @@ object LyricsPrefs {
     private const val KEY_POS_Y_PORT = "pos_y_port"
     private const val KEY_MAX_WIDTH = "max_width_percent"
     private const val KEY_OVERLAY_HEIGHT_DP = "overlay_height_dp"
-    private const val KEY_OVERLAY_PADDING_H_DP = "overlay_padding_h_dp"
-    private const val KEY_OVERLAY_PADDING_V_DP = "overlay_padding_v_dp"
     private const val KEY_LYRIC_OFFSET = "lyric_offset_ms"
     private const val KEY_LETTER_SPACING_EM = "letter_spacing_em"
     private const val KEY_LINE_SPACING_DP = "line_spacing_dp"
@@ -296,17 +289,13 @@ object LyricsPrefs {
             onlineLyricsEnabled = prefs.getBoolean(KEY_ONLINE_LYRICS, true),
             themeMode = prefs.getInt(KEY_THEME_MODE, LyricsConfig.THEME_FOLLOW_SYSTEM),
             posXLand = prefs.getFloat(KEY_POS_X_LAND, 0.50f).coerceIn(0f, 1f),
-            posYLand = prefs.getFloat(KEY_POS_Y_LAND, 0.08f).coerceIn(0f, 1f),
+            posYLand = prefs.getFloat(KEY_POS_Y_LAND, 0.08f).coerceIn(LyricsConfig.MIN_POS_Y, LyricsConfig.MAX_POS_Y),
             posXPort = prefs.getFloat(KEY_POS_X_PORT, 0.50f).coerceIn(0f, 1f),
-            posYPort = prefs.getFloat(KEY_POS_Y_PORT, 0.10f).coerceIn(0f, 1f),
+            posYPort = prefs.getFloat(KEY_POS_Y_PORT, 0.10f).coerceIn(LyricsConfig.MIN_POS_Y, LyricsConfig.MAX_POS_Y),
             maxWidthPercent = prefs.getInt(KEY_MAX_WIDTH, 74).coerceIn(45, 95),
             overlayHeightDp = prefs.getInt(KEY_OVERLAY_HEIGHT_DP, 0).let { raw ->
                 if (raw <= 0) 0 else raw.coerceIn(LyricsConfig.MIN_OVERLAY_HEIGHT_DP, LyricsConfig.MAX_OVERLAY_HEIGHT_DP)
             },
-            overlayPaddingHDp = prefs.getFloat(KEY_OVERLAY_PADDING_H_DP, 20f)
-                .coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_H_DP, LyricsConfig.MAX_OVERLAY_PADDING_H_DP),
-            overlayPaddingVDp = prefs.getFloat(KEY_OVERLAY_PADDING_V_DP, 12f)
-                .coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_V_DP, LyricsConfig.MAX_OVERLAY_PADDING_V_DP),
             lyricOffsetMs = prefs.getLong(KEY_LYRIC_OFFSET, 0L).coerceIn(-15000L, 15000L),
             letterSpacingEm = prefs.getFloat(KEY_LETTER_SPACING_EM, 0.0f)
                 .coerceIn(LyricsConfig.MIN_LETTER_SPACING_EM, LyricsConfig.MAX_LETTER_SPACING_EM),
@@ -368,19 +357,11 @@ object LyricsPrefs {
                 .putBoolean(KEY_ONLINE_LYRICS, next.onlineLyricsEnabled)
                 .putInt(KEY_THEME_MODE, next.themeMode)
                 .putFloat(KEY_POS_X_LAND, next.posXLand.coerceIn(0f, 1f))
-                .putFloat(KEY_POS_Y_LAND, next.posYLand.coerceIn(0f, 1f))
+                .putFloat(KEY_POS_Y_LAND, next.posYLand.coerceIn(LyricsConfig.MIN_POS_Y, LyricsConfig.MAX_POS_Y))
                 .putFloat(KEY_POS_X_PORT, next.posXPort.coerceIn(0f, 1f))
-                .putFloat(KEY_POS_Y_PORT, next.posYPort.coerceIn(0f, 1f))
+                .putFloat(KEY_POS_Y_PORT, next.posYPort.coerceIn(LyricsConfig.MIN_POS_Y, LyricsConfig.MAX_POS_Y))
                 .putInt(KEY_MAX_WIDTH, next.maxWidthPercent.coerceIn(45, 95))
                 .putInt(KEY_OVERLAY_HEIGHT_DP, clampedHeight)
-                .putFloat(
-                    KEY_OVERLAY_PADDING_H_DP,
-                    next.overlayPaddingHDp.coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_H_DP, LyricsConfig.MAX_OVERLAY_PADDING_H_DP)
-                )
-                .putFloat(
-                    KEY_OVERLAY_PADDING_V_DP,
-                    next.overlayPaddingVDp.coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_V_DP, LyricsConfig.MAX_OVERLAY_PADDING_V_DP)
-                )
                 .putLong(KEY_LYRIC_OFFSET, next.lyricOffsetMs.coerceIn(-15000L, 15000L))
                 .putFloat(
                     KEY_LETTER_SPACING_EM,

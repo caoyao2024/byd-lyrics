@@ -342,6 +342,9 @@ class FloatingLyricService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         val dragSlopPx = dpToPx(10f)
@@ -377,9 +380,10 @@ class FloatingLyricService : Service() {
                         val boxH = (lyricContentBox?.height?.takeIf { it > 0 } ?: v.height)
                             .coerceAtLeast(dpToPx(64f).roundToInt())
                         val maxX = (sw - viewW).coerceAtLeast(0)
+                        val minY = (sh * LyricsConfig.MIN_POS_Y).roundToInt()
                         val maxY = (sh - boxH - dpToPx(24f).roundToInt()).coerceAtLeast(0)
                         params.x = (initialWinX + dx.roundToInt()).coerceIn(0, maxX)
-                        params.y = (initialWinY + dy.roundToInt()).coerceIn(dpToPx(8f).roundToInt(), maxY)
+                        params.y = (initialWinY + dy.roundToInt()).coerceIn(minY, maxY)
                         runCatching { windowManager.updateViewLayout(v, params) }
                     }
                     true
@@ -466,7 +470,7 @@ class FloatingLyricService : Service() {
             return dpToPx(cfg.overlayHeightDp.toFloat()).roundToInt()
                 .coerceAtLeast(dpToPx(LyricsConfig.MIN_OVERLAY_HEIGHT_DP.toFloat()).roundToInt())
         }
-        val padVPx = dpToPx(cfg.overlayPaddingVDp).roundToInt()
+        val padVPx = dpToPx(if (cfg.bgAlphaPercent <= 0) 2f else 6f).roundToInt()
         val lineSpacingPx = dpToPx(cfg.lineSpacingDp)
         val primaryTopMarginPx = dpToPx((cfg.lineSpacingDp * 0.5f).coerceAtLeast(2f)).roundToInt()
         val secondaryTopMarginPx = lineSpacingPx.roundToInt()
@@ -521,8 +525,8 @@ class FloatingLyricService : Service() {
             String.format(java.util.Locale.US, "迪迪虾 %+ddp", offInt)
         }
 
-        val padHPx = dpToPx(cfg.overlayPaddingHDp).roundToInt()
-        val padVPx = dpToPx(cfg.overlayPaddingVDp).roundToInt()
+        val padHPx = dpToPx(14f).roundToInt()
+        val padVPx = dpToPx(if (cfg.bgAlphaPercent <= 0) 2f else 6f).roundToInt()
         val fixedBoxH = computeFixedLyricBoxHeightPx(cfg)
         lyricContentBox?.let { box ->
             if (box.paddingLeft != padHPx || box.paddingTop != padVPx) {
@@ -643,11 +647,15 @@ class FloatingLyricService : Service() {
         if (reposition && posKey != lastPositionKey) {
             lastPositionKey = posKey
             val maxX = (screenW - targetWidth).coerceAtLeast(0)
-            val minY = dpToPx(8f).roundToInt()
-            val maxY = (screenH - fixedBoxH - dpToPx(24f).roundToInt()).coerceAtLeast(minY)
+            val minY = (screenH * LyricsConfig.MIN_POS_Y).roundToInt()
+            val maxY = (screenH - fixedBoxH - dpToPx(24f).roundToInt()).coerceAtLeast(0)
 
             params.x = (normX * maxX).roundToInt().coerceIn(0, maxX)
-            params.y = (minY + normY * (maxY - minY)).roundToInt().coerceIn(minY, maxY)
+            params.y = if (normY < 0f) {
+                (normY * screenH).roundToInt().coerceIn(minY, 0)
+            } else {
+                (normY * maxY).roundToInt().coerceIn(0, maxY)
+            }
         }
 
         val winKey = "${params.width}|${params.height}|${params.x}|${params.y}|${params.flags}"
@@ -753,12 +761,15 @@ class FloatingLyricService : Service() {
     private fun saveNormalizedPosition(x: Int, y: Int, viewW: Int, viewH: Int) {
         val (screenW, screenH) = getScreenSize()
         val maxX = (screenW - viewW).coerceAtLeast(1)
-        val minY = dpToPx(8f).roundToInt()
         val estH = viewH.takeIf { it > 0 } ?: computeFixedLyricBoxHeightPx(LyricsPrefs.config.value)
-        val maxY = (screenH - estH - dpToPx(24f).roundToInt()).coerceAtLeast(minY + 1)
+        val maxY = (screenH - estH - dpToPx(24f).roundToInt()).coerceAtLeast(1)
 
         val normX = (x.toFloat() / maxX.toFloat()).coerceIn(0f, 1f)
-        val normY = ((y - minY).toFloat() / (maxY - minY).toFloat()).coerceIn(0f, 1f)
+        val normY = if (y < 0) {
+            (y.toFloat() / screenH.toFloat()).coerceIn(LyricsConfig.MIN_POS_Y, 0f)
+        } else {
+            (y.toFloat() / maxY.toFloat()).coerceIn(0f, 1f)
+        }
         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
         lastPositionKey = "$isLand|$normX|$normY|$viewW|$screenW|$screenH"
@@ -790,7 +801,8 @@ class FloatingLyricService : Service() {
     private fun buildWindowFlags(locked: Boolean): Int {
         var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         if (locked) {
             flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         }
