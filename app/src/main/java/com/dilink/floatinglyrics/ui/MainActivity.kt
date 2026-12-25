@@ -1386,7 +1386,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine(lastCrash.trim())
                 appendLine()
             }
-            appendLine("=== 四通道媒体监听状态 (v2.7.3) ===")
+            appendLine("=== 四通道媒体监听状态 (v2.7.4) ===")
             appendLine("当前生效源：${ch.activeSourceLabel} | 首选歌词源：${LyricsConfig.sourceShortLabel(cfg.preferredLyricSource)}")
             appendLine("① 比亚迪媒体中继(BydMediaChannel)：${ch.bydStatus}")
             appendLine("② 标准 MediaSession：${ch.sessionStatus}")
