@@ -12,6 +12,8 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 
+import com.dilink.floatinglyrics.data.LyricsConfig
+
 data class LyricCandidate(
     val source: String,
     val matchedTitle: String,
@@ -30,16 +32,83 @@ class LyricsFetcher(context: Context) {
         rawArtist: String,
         durationMs: Long,
         allowOnline: Boolean,
+        preferredSource: Int = LyricsConfig.SOURCE_AUTO,
         onLog: (String) -> Unit
     ): List<LyricCandidate> = withContext(Dispatchers.IO) {
         val (title, artist) = LrcParser.normalizeTrackInfo(rawTitle, rawArtist)
         if (title.isBlank()) return@withContext emptyList()
 
         val results = mutableListOf<LyricCandidate>()
-
-        // 1. Check local persistent cache first (works 100% offline on BYD SIM)
         val cacheKey = buildCacheKey(title, artist)
         val cachedFile = File(cacheDir, "$cacheKey.lrc")
+
+        // When user explicitly chose a specific source, query that exact source directly
+        if (preferredSource != LyricsConfig.SOURCE_AUTO && preferredSource != LyricsConfig.SOURCE_EMBEDDED) {
+            when (preferredSource) {
+                LyricsConfig.SOURCE_LOCAL -> {
+                    runCatching {
+                        val localRaw = LocalLyricsLibrary.find(appContext, rawTitle, rawArtist)
+                            ?: LocalLyricsLibrary.find(appContext, title, artist)
+                        if (!localRaw.isNullOrBlank()) {
+                            val parsed = LrcParser.parse(localRaw)
+                            if (LrcParser.isQualityAcceptable(parsed.lines, title, durationMs, checkDuration = true)) {
+                                onLog("指定本地/U盘 .lrc 命中: $title")
+                                results.add(LyricCandidate("本地/U盘 .lrc 库", title, artist, localRaw))
+                            }
+                        } else {
+                            onLog("本地/U盘 .lrc 库未找到: $title")
+                        }
+                    }
+                }
+                LyricsConfig.SOURCE_NETEASE -> if (allowOnline) {
+                    runCatching {
+                        val netease = fetchFromNetease(title, artist, durationMs)
+                        if (netease.isNotEmpty()) {
+                            onLog("指定网易云源匹配到 ${netease.size} 份歌词")
+                            results.addAll(netease)
+                        } else {
+                            onLog("指定网易云源未匹配到: $title")
+                        }
+                    }.onFailure { onLog("网易云歌词源请求失败: ${it.message}") }
+                }
+                LyricsConfig.SOURCE_LRCCX -> if (allowOnline) {
+                    runCatching {
+                        val lrccx = fetchFromLrcCx(title, artist, durationMs)
+                        if (lrccx != null) {
+                            onLog("指定 LRC.CX 源匹配成功: $title")
+                            results.add(lrccx)
+                        } else {
+                            onLog("指定 LRC.CX 源未匹配到: $title")
+                        }
+                    }.onFailure { onLog("LRC.CX 歌词源请求失败: ${it.message}") }
+                }
+                LyricsConfig.SOURCE_LRCLIB -> if (allowOnline) {
+                    runCatching {
+                        val lrclib = fetchFromLrclib(title, artist, durationMs)
+                        if (lrclib.isNotEmpty()) {
+                            onLog("指定 LRCLIB 源匹配到 ${lrclib.size} 份歌词")
+                            results.addAll(lrclib)
+                        } else {
+                            onLog("指定 LRCLIB 源未匹配到: $title")
+                        }
+                    }.onFailure { onLog("LRCLIB 歌词源请求失败: ${it.message}") }
+                }
+                LyricsConfig.SOURCE_KUGOU -> if (allowOnline) {
+                    runCatching {
+                        val kugou = fetchFromKugou(title, artist, durationMs)
+                        if (kugou.isNotEmpty()) {
+                            onLog("指定酷狗源匹配到 ${kugou.size} 份歌词")
+                            results.addAll(kugou)
+                        } else {
+                            onLog("指定酷狗源未匹配到: $title")
+                        }
+                    }.onFailure { onLog("酷狗歌词源请求失败: ${it.message}") }
+                }
+            }
+            return@withContext results.distinctBy { it.rawLrc.take(120) }
+        }
+
+        // 1. Check local persistent cache first (works 100% offline on BYD SIM)
         if (cachedFile.exists()) {
             val cachedText = runCatching { cachedFile.readText() }.getOrNull()
             val parsed = LrcParser.parse(cachedText)
@@ -81,7 +150,7 @@ class LyricsFetcher(context: Context) {
             onLog("LRC.CX 歌词源请求失败: ${it.message}")
         }
 
-        // 4. NetEase Cloud Music public lyric API (strongest Chinese song catalog)
+        // 4. NetEase Cloud Music public lyric API (YRC word-by-word + standard LRC)
         runCatching {
             val netease = fetchFromNetease(title, artist, durationMs)
             if (netease.isNotEmpty()) {

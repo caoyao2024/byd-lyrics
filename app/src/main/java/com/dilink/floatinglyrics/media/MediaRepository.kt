@@ -1074,18 +1074,63 @@ object MediaRepository {
         selectCandidate((candidateIndex + 1) % candidates.size)
     }
 
-    private fun triggerLyricLookup(snap: MediaSnapshot) {
+    fun applyPreferredSource(sourceMode: Int) {
+        val snap = _snapshot.value
+        addLog("切换首选歌词源: ${LyricsConfig.sourceFullLabel(sourceMode)}")
+        when (sourceMode) {
+            LyricsConfig.SOURCE_EMBEDDED -> {
+                if (!cachedEmbeddedLrc.isEmpty) {
+                    directParsedLyrics = cachedEmbeddedLrc
+                }
+                refreshDisplayState()
+            }
+            LyricsConfig.SOURCE_AUTO -> {
+                if (!cachedEmbeddedLrc.isEmpty) {
+                    directParsedLyrics = cachedEmbeddedLrc
+                }
+                if (!snap.isDemoMode && snap.title.isNotBlank() && directParsedLyrics.isEmpty) {
+                    triggerLyricLookup(snap, LyricsConfig.SOURCE_AUTO)
+                } else {
+                    refreshDisplayState()
+                }
+            }
+            else -> {
+                // User explicitly picked a specific local or online API source
+                if (!snap.isDemoMode && snap.title.isNotBlank()) {
+                    matchedParsedLyrics = ParsedLyrics(emptyList())
+                    triggerLyricLookup(snap, sourceMode)
+                }
+                refreshDisplayState()
+            }
+        }
+    }
+
+    private fun triggerLyricLookup(
+        snap: MediaSnapshot,
+        preferredSource: Int = LyricsPrefs.config.value.preferredLyricSource
+    ) {
         fetchJob?.cancel()
         val currentFetcher = fetcher ?: return
         val allowOnline = LyricsPrefs.config.value.onlineLyricsEnabled
         isFetchingLyrics = true
         fetchJob = scope.launch {
             try {
+                // Support compact CJK "歌手-歌名" from broadcast live-lyric headers when querying specific APIs
+                var queryTitle = snap.title
+                var queryArtist = snap.artist
+                if (queryArtist.isBlank() && queryTitle.contains('-') && !queryTitle.contains(" - ")) {
+                    val idx = queryTitle.indexOf('-')
+                    if (idx >= 2 && idx + 1 < queryTitle.length) {
+                        queryArtist = queryTitle.substring(0, idx).trim()
+                        queryTitle = queryTitle.substring(idx + 1).trim()
+                    }
+                }
                 val found = currentFetcher.fetchCandidates(
-                    rawTitle = snap.title,
-                    rawArtist = snap.artist,
+                    rawTitle = queryTitle,
+                    rawArtist = queryArtist,
                     durationMs = snap.durationMs,
                     allowOnline = allowOnline,
+                    preferredSource = preferredSource,
                     onLog = { msg -> addLog(msg) }
                 )
                 isFetchingLyrics = false
@@ -1190,7 +1235,33 @@ object MediaRepository {
             }
         }
 
-        // Priority 1: Player / BYD head unit embedded timed LRC (always highest priority)
+        val preferExplicitExternal = cfg.preferredLyricSource != LyricsConfig.SOURCE_AUTO &&
+            cfg.preferredLyricSource != LyricsConfig.SOURCE_EMBEDDED
+
+        // If user explicitly chose a specific online/local API and it matched, honor their choice first
+        if (preferExplicitExternal && !matchedParsedLyrics.isEmpty) {
+            val posMs = snap.currentPositionMs(now)
+            val win = matchedParsedLyrics.getDisplayWindow(posMs, cfg.lyricOffsetMs, 0L, maxLines = LyricsConfig.MAX_LYRIC_LINES)
+            val line1 = win.firstOrNull().orEmpty()
+            val upcoming = if (win.size > 1) win.drop(1) else emptyList()
+            val (kProg, kWordTimed) = matchedParsedLyrics.computeKaraokeProgress(posMs, cfg.lyricOffsetMs)
+            _displayState.value = LyricDisplayState(
+                songHeader = header,
+                primaryLine = line1.ifBlank { snap.title },
+                secondaryLine = upcoming.firstOrNull().orEmpty(),
+                upcomingLines = upcoming,
+                karaokeProgress = if (line1.isNotBlank()) kProg else -1f,
+                isWordTimedKaraoke = kWordTimed,
+                sourceLabel = matchedParsedLyrics.sourceName.ifBlank { LyricsConfig.sourceShortLabel(cfg.preferredLyricSource) },
+                isPlaying = snap.isPlaying,
+                hasActiveTrack = true,
+                candidateCount = candidates.size,
+                candidateIndex = candidateIndex
+            )
+            return
+        }
+
+        // Priority 1: Player / BYD head unit embedded timed LRC (always highest priority in Auto/Embedded mode)
         if (!directParsedLyrics.isEmpty) {
             val posMs = snap.currentPositionMs(now)
             val win = directParsedLyrics.getDisplayWindow(posMs, cfg.lyricOffsetMs, 0L, maxLines = LyricsConfig.MAX_LYRIC_LINES)

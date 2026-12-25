@@ -29,8 +29,9 @@ data class LyricsConfig(
     val showSongInfo: Boolean = true,
     val textGravity: Int = GRAVITY_CENTER,
     val lyricTransitionEffect: Int = EFFECT_SLIDE_UP,
-    val karaokeEnabled: Boolean = true,
+    val karaokeEnabled: Boolean = false,
     val karaokeHighlightColor: Int = 0xFF38BDF8.toInt(),
+    val preferredLyricSource: Int = SOURCE_AUTO,
     val locked: Boolean = false,
     val hideWhenPaused: Boolean = false,
     val hideOnPanorama: Boolean = true,
@@ -69,6 +70,34 @@ data class LyricsConfig(
         const val EFFECT_SCALE_POP = 3
         const val EFFECT_GLIDE_HORIZONTAL = 4
         const val EFFECT_SPRING_DROP = 5
+
+        const val SOURCE_AUTO = 0
+        const val SOURCE_EMBEDDED = 1
+        const val SOURCE_LOCAL = 2
+        const val SOURCE_NETEASE = 3
+        const val SOURCE_LRCCX = 4
+        const val SOURCE_LRCLIB = 5
+        const val SOURCE_KUGOU = 6
+
+        fun sourceShortLabel(mode: Int): String = when (mode) {
+            SOURCE_EMBEDDED -> "车机内嵌"
+            SOURCE_LOCAL -> "本地/U盘"
+            SOURCE_NETEASE -> "网易云KTV"
+            SOURCE_LRCCX -> "LRC.CX"
+            SOURCE_LRCLIB -> "LRCLIB"
+            SOURCE_KUGOU -> "酷狗歌词"
+            else -> "自动优先"
+        }
+
+        fun sourceFullLabel(mode: Int): String = when (mode) {
+            SOURCE_EMBEDDED -> "车机内嵌 LRC"
+            SOURCE_LOCAL -> "本地 / U 盘 .lrc 歌词库"
+            SOURCE_NETEASE -> "网易云逐字 KTV / 在线歌词"
+            SOURCE_LRCCX -> "LRC.CX 在线歌词"
+            SOURCE_LRCLIB -> "LRCLIB 同步歌词"
+            SOURCE_KUGOU -> "酷狗在线歌词"
+            else -> "自动优先（车机内嵌 → 本地 → 在线）"
+        }
 
         const val MIN_LYRIC_LINES = 1
         const val MAX_LYRIC_LINES = 5
@@ -174,6 +203,7 @@ object LyricsPrefs {
     private const val KEY_TRANSITION_EFFECT = "lyric_transition_effect"
     private const val KEY_KARAOKE_ENABLED = "karaoke_enabled"
     private const val KEY_KARAOKE_HIGHLIGHT_COLOR = "karaoke_highlight_color"
+    private const val KEY_PREFERRED_LYRIC_SOURCE = "preferred_lyric_source"
     private const val KEY_LOCKED = "locked"
     private const val KEY_HIDE_PAUSED = "hide_when_paused"
     private const val KEY_HIDE_PANORAMA = "hide_on_panorama"
@@ -285,8 +315,10 @@ object LyricsPrefs {
             textGravity = prefs.getInt(KEY_TEXT_GRAVITY, LyricsConfig.GRAVITY_CENTER),
             lyricTransitionEffect = prefs.getInt(KEY_TRANSITION_EFFECT, LyricsConfig.EFFECT_SLIDE_UP)
                 .coerceIn(LyricsConfig.EFFECT_FLIP_3D, LyricsConfig.EFFECT_SPRING_DROP),
-            karaokeEnabled = prefs.getBoolean(KEY_KARAOKE_ENABLED, true),
+            karaokeEnabled = prefs.getBoolean(KEY_KARAOKE_ENABLED, false),
             karaokeHighlightColor = prefs.getInt(KEY_KARAOKE_HIGHLIGHT_COLOR, 0xFF38BDF8.toInt()),
+            preferredLyricSource = prefs.getInt(KEY_PREFERRED_LYRIC_SOURCE, LyricsConfig.SOURCE_AUTO)
+                .coerceIn(LyricsConfig.SOURCE_AUTO, LyricsConfig.SOURCE_KUGOU),
             locked = prefs.getBoolean(KEY_LOCKED, false),
             hideWhenPaused = prefs.getBoolean(KEY_HIDE_PAUSED, false),
             hideOnPanorama = prefs.getBoolean(KEY_HIDE_PANORAMA, true),
@@ -357,6 +389,10 @@ object LyricsPrefs {
                 )
                 .putBoolean(KEY_KARAOKE_ENABLED, next.karaokeEnabled)
                 .putInt(KEY_KARAOKE_HIGHLIGHT_COLOR, next.karaokeHighlightColor)
+                .putInt(
+                    KEY_PREFERRED_LYRIC_SOURCE,
+                    next.preferredLyricSource.coerceIn(LyricsConfig.SOURCE_AUTO, LyricsConfig.SOURCE_KUGOU)
+                )
                 .putBoolean(KEY_LOCKED, next.locked)
                 .putBoolean(KEY_HIDE_PAUSED, next.hideWhenPaused)
                 .putBoolean(KEY_HIDE_PANORAMA, next.hideOnPanorama)
