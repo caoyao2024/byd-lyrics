@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">车机悬浮歌词</string>
+    <string name="notif_listener_label">车机悬浮歌词（媒体会话读取）</string>
+</resources>
