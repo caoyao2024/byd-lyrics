@@ -769,6 +769,49 @@ object MediaRepository {
         val current = _snapshot.value
         val nextTitle = title?.takeIf { it.isNotBlank() } ?: current.title
         val nextArtist = artist?.takeIf { it.isNotBlank() } ?: current.artist
+
+        // Detect players like Kugou pushing live lyrics into TITLE and "歌手-歌名" into ARTIST via metachanged
+        val broadcastLive = if (lyric.isNullOrBlank() && nextTitle.isNotBlank() && nextArtist.isNotBlank()) {
+            btLyricDetector.inspect(
+                packageName = "broadcast:$action",
+                title = nextTitle,
+                artist = nextArtist,
+                album = "",
+                positionMs = positionMs ?: current.positionMs,
+                durationMs = durationMs ?: current.durationMs,
+                nowElapsedMs = updatedAtMs,
+                forceInspect = true
+            )
+        } else {
+            null
+        }
+
+        if (broadcastLive != null) {
+            val isNewSong = broadcastLive.trackIdentityKey != currentTrackKey
+            if (isNewSong) {
+                resetTrackLyrics(broadcastLive.trackIdentityKey)
+                addLog("广播实时歌词模式: ${broadcastLive.songHeaderText}（已移至歌名行，隐藏冗余第二行）")
+            }
+            val next = current.copy(
+                title = broadcastLive.songHeaderText,
+                artist = "",
+                isPlaying = isPlaying ?: true,
+                positionMs = positionMs ?: current.positionMs,
+                durationMs = durationMs ?: current.durationMs,
+                positionUpdateElapsedMs = if (positionMs != null) updatedAtMs else current.positionUpdateElapsedMs,
+                directLyricLine = broadcastLive.liveLyricLine,
+                directLyricTimestampMs = updatedAtMs,
+                embeddedLrcLineCount = 0,
+                embeddedPlainLineCount = 0,
+                sourceChannel = "广播实时歌词",
+                sourceType = SRC_BROADCAST,
+                isBluetoothLiveLyric = true,
+                isDemoMode = false
+            )
+            applySnapshot(next, isTrackChanged = false)
+            return
+        }
+
         val newTrackKey = "${nextTitle.trim()}|${nextArtist.trim()}"
         val trackChanged = newTrackKey != currentTrackKey && nextTitle.isNotBlank()
         if (trackChanged) {

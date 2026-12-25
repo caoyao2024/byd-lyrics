@@ -48,9 +48,10 @@ class BluetoothAvrcpLyricDetector {
         album: String,
         positionMs: Long,
         durationMs: Long,
-        nowElapsedMs: Long
+        nowElapsedMs: Long,
+        forceInspect: Boolean = false
     ): DetectionResult? {
-        if (!isBluetoothPackage(packageName)) {
+        if (!forceInspect && !isBluetoothPackage(packageName)) {
             if (prevPkg.isNotBlank()) reset()
             return null
         }
@@ -69,7 +70,7 @@ class BluetoothAvrcpLyricDetector {
             sameSongTitleChangeCount = 0
             confirmedLiveLyricMode = false
         } else if (prevTitle.isNotBlank() && cleanTitle != prevTitle) {
-            // Same Bluetooth artist/album/duration, but title changed!
+            // Same artist/album/duration, but title changed!
             val withinRapidWindow = (nowElapsedMs - prevUpdateElapsedMs) in 0L..35_000L
             val midSongChange = positionMs >= 3_500L || (durationMs > 0L && durationMs == prevDurationMs)
             if (cleanArtist.isNotBlank() && (withinRapidWindow || midSongChange)) {
@@ -78,7 +79,7 @@ class BluetoothAvrcpLyricDetector {
             }
         }
 
-        // Heuristic 1: Artist already packs "歌手 - 歌名" / "歌名 - 歌手" (universal BT car lyric convention)
+        // Heuristic 1: Artist already packs "歌手 - 歌名" or compact CJK "歌手-歌名" (e.g. Kugou "霍尊-卷珠帘")
         val artistPacksSongAndSinger = looksLikePackedArtistAndSong(cleanArtist, cleanTitle)
         if (artistPacksSongAndSinger) {
             confirmedLiveLyricMode = true
@@ -119,8 +120,8 @@ class BluetoothAvrcpLyricDetector {
 
     private fun looksLikePackedArtistAndSong(artist: String, title: String): Boolean {
         if (artist.isBlank() || artist == title) return false
-        val separators = listOf(" - ", " — ", " – ", " / ", " | ", "｜")
-        for (sep in separators) {
+        val spacedSeparators = listOf(" - ", " — ", " – ", " / ", " | ", "｜")
+        for (sep in spacedSeparators) {
             val idx = artist.indexOf(sep)
             if (idx > 0 && idx + sep.length < artist.length) {
                 val left = artist.substring(0, idx).trim()
@@ -130,12 +131,30 @@ class BluetoothAvrcpLyricDetector {
                 }
             }
         }
+        // Compact CJK hyphen format (e.g. Kugou broadcast "霍尊-卷珠帘"), excluding ASCII names like "A-Lin" / "G-Dragon"
+        val hyphenIdx = artist.indexOf('-')
+        if (hyphenIdx >= 2 && hyphenIdx + 1 < artist.length) {
+            val left = artist.substring(0, hyphenIdx).trim()
+            val right = artist.substring(hyphenIdx + 1).trim()
+            if (left.length >= 2 && right.isNotEmpty() && (containsCjk(left) || containsCjk(right))) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun containsCjk(text: String): Boolean {
+        for (ch in text) {
+            if (ch in '\u4E00'..'\u9FFF') return true
+        }
         return false
     }
 
     private fun buildStableHeader(artist: String, album: String): String {
         if (artist.isBlank() && album.isBlank()) return ""
-        val hasPackedSep = artist.contains(" - ") || artist.contains(" — ") || artist.contains(" / ") || artist.contains("｜")
+        val hasPackedSep = artist.contains(" - ") || artist.contains(" — ") ||
+            artist.contains(" / ") || artist.contains("｜") ||
+            (artist.contains('-') && containsCjk(artist))
         return when {
             hasPackedSep -> artist
             album.isNotBlank() && artist.isNotBlank() && !album.equals(artist, ignoreCase = true) -> "$album · $artist"

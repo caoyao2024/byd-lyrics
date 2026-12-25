@@ -76,16 +76,16 @@ data class ParsedLyrics(
 
 object LrcParser {
     // Supports [mm:ss.xx], [mm:ss.xxx], [mm:ss:xx], [mm:ss,xxx], and [mm:ss]
-    private val TIMESTAMP_REGEX = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:,](\d{1,3}))?]""")
+    private val TIMESTAMP_REGEX = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:,](\d{1,3}))?\]""")
     // Splits packed single-line LRC like "[00:01.00]句1[00:05.00]句2" while keeping multi-tag "[00:10.00][01:20.00]副歌" intact
-    private val PACKED_LINE_SPLIT_REGEX = Regex("""([^\s\]])(\[\d{1,3}:\d{1,2}(?:[.:,]\d{1,3})?])""")
-    private val OFFSET_REGEX = Regex("""\[offset:\s*([+-]?\d+)\s*]""", RegexOption.IGNORE_CASE)
+    private val PACKED_LINE_SPLIT_REGEX = Regex("""([^\s\]])(\[\d{1,3}:\d{1,2}(?:[.:,]\d{1,3})?\])""")
+    private val OFFSET_REGEX = Regex("""\[offset:\s*([+-]?\d+)\s*\]""", RegexOption.IGNORE_CASE)
     private val INLINE_WORD_TAG_REGEX = Regex("""<\d{1,3}:\d{1,2}(?:[.:,]\d{1,3})?>""")
     private val FILE_EXT_REGEX = Regex("""\.(mp3|flac|wav|ape|m4a|aac|ogg|wma)$""", RegexOption.IGNORE_CASE)
     private val BRACKET_NOISE_REGEX = Regex("""[\(\[（【](?:live|伴奏|纯音乐|dj版?|remix|完整版|无损|hq|sq|feat\.?[^)\]）】]*)[\)\]）】]""", RegexOption.IGNORE_CASE)
 
-    // Pure-Kotlin JSON timed-lyric patterns (works identically in Android and plain JVM unit tests)
-    private val JSON_OBJECT_REGEX = Regex("""\{[^{}]*}""")
+    // Pure-Kotlin JSON timed-lyric patterns (Android ICU requires escaped braces \{ \})
+    private val JSON_OBJECT_REGEX = Regex("""\{[^\{\}]*\}""")
     private val JSON_TIME_REGEX = Regex(""""(?:time|startTime)"\s*:\s*"?(\d+)"?""")
     private val JSON_TEXT_REGEX = Regex(""""(?:text|content)"\s*:\s*"((?:\\.|[^"\\])*)"""")
 

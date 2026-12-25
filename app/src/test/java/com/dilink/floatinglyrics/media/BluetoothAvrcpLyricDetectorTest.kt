@@ -111,4 +111,35 @@ class BluetoothAvrcpLyricDetectorTest {
         )
         assertNull(res)
     }
+
+    @Test
+    fun detectsKugouBroadcastCompactCjkArtistSongAndIgnoresAsciiHyphenArtist() {
+        val detector = BluetoothAvrcpLyricDetector()
+        val kugouRes = detector.inspect(
+            packageName = "broadcast:com.android.music.metachanged",
+            title = "夜静谧 窗纱微微亮",
+            artist = "霍尊-卷珠帘",
+            album = "",
+            positionMs = 1_000L,
+            durationMs = 272_000L,
+            nowElapsedMs = 20_000L,
+            forceInspect = true
+        )
+        assertNotNull(kugouRes)
+        assertEquals("霍尊-卷珠帘", kugouRes!!.songHeaderText)
+        assertEquals("夜静谧 窗纱微微亮", kugouRes.liveLyricLine)
+
+        val asciiDetector = BluetoothAvrcpLyricDetector()
+        val asciiRes = asciiDetector.inspect(
+            packageName = "broadcast:com.android.music.metachanged",
+            title = "给我一个理由忘记",
+            artist = "A-Lin",
+            album = "",
+            positionMs = 1_000L,
+            durationMs = 250_000L,
+            nowElapsedMs = 30_000L,
+            forceInspect = true
+        )
+        assertNull(asciiRes)
+    }
 }
