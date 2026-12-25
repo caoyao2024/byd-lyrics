@@ -179,16 +179,34 @@ class LyricsFetcher(context: Context) {
                 ?.optString("name", artist)
                 ?: artist
 
-            val lyricUrl = "https://music.163.com/api/song/lyric?id=$id&lv=1&kv=1&tv=-1"
+            val lyricUrl = "https://music.163.com/api/song/lyric/new?id=$id&lv=1&kv=1&tv=-1&yv=1"
             val lyricBody = httpGet(
                 lyricUrl,
                 mapOf(
                     "Referer" to "https://music.163.com/",
                     "User-Agent" to "Mozilla/5.0 (Linux; Android 14; BYD DiLink)"
                 )
+            ) ?: httpGet(
+                "https://music.163.com/api/song/lyric?id=$id&lv=1&kv=1&tv=-1",
+                mapOf(
+                    "Referer" to "https://music.163.com/",
+                    "User-Agent" to "Mozilla/5.0 (Linux; Android 14; BYD DiLink)"
+                )
             ) ?: continue
 
-            val lrc = JSONObject(lyricBody)
+            val jsonObj = JSONObject(lyricBody)
+            val yrc = jsonObj.optJSONObject("yrc")?.optString("lyric", "").orEmpty()
+            if (yrc.isNotBlank()) {
+                val parsedYrc = LrcParser.parse(yrc)
+                if (parsedYrc.hasWordTimings &&
+                    LrcParser.isQualityAcceptable(parsedYrc.lines, title, durationMs, checkDuration = true)
+                ) {
+                    candidates.add(LyricCandidate("网易云逐字KTV", matchedName, matchedArtist, yrc))
+                    continue
+                }
+            }
+
+            val lrc = jsonObj
                 .optJSONObject("lrc")
                 ?.optString("lyric", "")
                 .orEmpty()

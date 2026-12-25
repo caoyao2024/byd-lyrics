@@ -113,6 +113,38 @@ class StrokedLyricTextView @JvmOverloads constructor(
             }
         }
 
+    var karaokeEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var karaokeHighlightColor: Int = 0xFF38BDF8.toInt()
+        set(value) {
+            if (field != value) {
+                field = value
+                if (karaokeEnabled && karaokeProgress >= 0f) {
+                    invalidate()
+                }
+            }
+        }
+
+    /**
+     * KTV word-by-word highlight progress in [0f..1f]; negative (< 0f) disables sweep for this line.
+     */
+    var karaokeProgress: Float = -1f
+        set(value) {
+            val clamped = if (value < 0f) -1f else value.coerceIn(0f, 1f)
+            if (kotlin.math.abs(field - clamped) >= 0.002f || (field < 0f) != (clamped < 0f)) {
+                field = clamped
+                if (karaokeEnabled) {
+                    invalidate()
+                }
+            }
+        }
+
     private var isDrawingStroke = false
     private var latchedMinHeight = 0
     private var lastWidthForLatch = 0
@@ -318,36 +350,82 @@ class StrokedLyricTextView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
+        val activeKaraoke = karaokeEnabled && karaokeProgress >= 0f && !text.isNullOrEmpty()
+
         if (!didixiaAvoidEnabled) {
-            if (!strokeEnabled || text.isNullOrEmpty()) {
+            if (!strokeEnabled && !activeKaraoke || text.isNullOrEmpty()) {
                 super.onDraw(canvas)
                 return
             }
 
             val originalColor = currentTextColor
             val paint = paint
-            val originalStyle = paint.style
-            val originalStrokeWidth = paint.strokeWidth
-            val originalJoin = paint.strokeJoin
-            val originalCap = paint.strokeCap
-            val effectiveStrokeWidth = resolveEffectiveStrokeWidth()
 
-            isDrawingStroke = true
-            paint.style = Paint.Style.STROKE
-            paint.strokeJoin = Paint.Join.ROUND
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.strokeWidth = effectiveStrokeWidth
-            setTextColor(strokeColor)
+            if (strokeEnabled) {
+                val originalStyle = paint.style
+                val originalStrokeWidth = paint.strokeWidth
+                val originalJoin = paint.strokeJoin
+                val originalCap = paint.strokeCap
+                val effectiveStrokeWidth = resolveEffectiveStrokeWidth()
+
+                isDrawingStroke = true
+                paint.style = Paint.Style.STROKE
+                paint.strokeJoin = Paint.Join.ROUND
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeWidth = effectiveStrokeWidth
+                setTextColor(strokeColor)
+                super.onDraw(canvas)
+
+                paint.style = originalStyle
+                paint.strokeWidth = originalStrokeWidth
+                paint.strokeJoin = originalJoin
+                paint.strokeCap = originalCap
+                setTextColor(originalColor)
+                isDrawingStroke = false
+            }
+
+            // Base fill (unsung text color)
             super.onDraw(canvas)
 
-            paint.style = originalStyle
-            paint.strokeWidth = originalStrokeWidth
-            paint.strokeJoin = originalJoin
-            paint.strokeCap = originalCap
-            setTextColor(originalColor)
-            isDrawingStroke = false
-
-            super.onDraw(canvas)
+            // KTV sung highlight fill clipped progressively across 1-2 layout lines
+            if (activeKaraoke && karaokeProgress > 0f) {
+                val textLayout = layout
+                if (textLayout != null && textLayout.lineCount > 0) {
+                    var totalW = 0f
+                    for (i in 0 until textLayout.lineCount) {
+                        totalW += textLayout.getLineWidth(i)
+                    }
+                    if (totalW > 0f) {
+                        val targetW = totalW * karaokeProgress.coerceIn(0f, 1f)
+                        val availH = height - extendedPaddingTop - extendedPaddingBottom
+                        val layoutH = textLayout.height
+                        val vOffset = when (gravity and Gravity.VERTICAL_GRAVITY_MASK) {
+                            Gravity.CENTER_VERTICAL -> ((availH - layoutH) / 2f).coerceAtLeast(0f)
+                            Gravity.BOTTOM -> (availH - layoutH).coerceAtLeast(0).toFloat()
+                            else -> 0f
+                        }
+                        var consumedW = 0f
+                        isDrawingStroke = true
+                        setTextColor(karaokeHighlightColor)
+                        for (i in 0 until textLayout.lineCount) {
+                            if (consumedW >= targetW) break
+                            val lineW = textLayout.getLineWidth(i)
+                            if (lineW <= 0f) continue
+                            val clipW = (targetW - consumedW).coerceIn(0f, lineW)
+                            val lineLeft = paddingLeft + textLayout.getLineLeft(i)
+                            val lineTop = extendedPaddingTop + vOffset + textLayout.getLineTop(i)
+                            val lineBottom = extendedPaddingTop + vOffset + textLayout.getLineBottom(i)
+                            canvas.save()
+                            canvas.clipRect(lineLeft, lineTop, lineLeft + clipW, lineBottom)
+                            super.onDraw(canvas)
+                            canvas.restore()
+                            consumedW += lineW
+                        }
+                        setTextColor(originalColor)
+                        isDrawingStroke = false
+                    }
+                }
+            }
             return
         }
 
@@ -410,6 +488,42 @@ class StrokedLyricTextView @JvmOverloads constructor(
             for (segIndex in segments.indices) {
                 val seg = segments[segIndex]
                 canvas.drawText(seg.text, paddingLeft + seg.x, baselineY, paint)
+            }
+        }
+
+        // KTV sung highlight fill skipping the Didixia gap cleanly
+        if (activeKaraoke && karaokeProgress > 0f) {
+            var totalSegW = 0f
+            for (lineIndex in plan.lines.indices) {
+                val segments = plan.lines[lineIndex].segments
+                for (segIndex in segments.indices) {
+                    totalSegW += segments[segIndex].width
+                }
+            }
+            if (totalSegW > 0f) {
+                val targetW = totalSegW * karaokeProgress.coerceIn(0f, 1f)
+                var consumedW = 0f
+                paint.style = Paint.Style.FILL
+                paint.color = karaokeHighlightColor
+                outer@ for (lineIndex in plan.lines.indices) {
+                    val baselineY = baseY0 + lineIndex * lineAdvance
+                    val segments = plan.lines[lineIndex].segments
+                    for (segIndex in segments.indices) {
+                        if (consumedW >= targetW) break@outer
+                        val seg = segments[segIndex]
+                        val segLeft = paddingLeft + seg.x
+                        if (consumedW + seg.width <= targetW) {
+                            canvas.drawText(seg.text, segLeft, baselineY, paint)
+                        } else {
+                            val clipW = (targetW - consumedW).coerceIn(0f, seg.width)
+                            canvas.save()
+                            canvas.clipRect(segLeft, baselineY + fm.top, segLeft + clipW, baselineY + fm.bottom)
+                            canvas.drawText(seg.text, segLeft, baselineY, paint)
+                            canvas.restore()
+                        }
+                        consumedW += seg.width
+                    }
+                }
             }
         }
 

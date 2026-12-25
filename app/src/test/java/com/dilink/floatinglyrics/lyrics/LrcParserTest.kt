@@ -125,4 +125,73 @@ class LrcParserTest {
         assertEquals(1, parsed.findActiveIndex(14_300L, 0L, 370L))
         assertEquals(2, parsed.findActiveIndex(14_420L, 0L, 370L))
     }
+
+    @Test
+    fun filtersEmptyJsonBracketsAndNoisePlaceholders() {
+        assertTrue(LrcParser.isEmptyOrNoisePlaceholder("[]"))
+        assertTrue(LrcParser.isEmptyOrNoisePlaceholder(" [ ] "))
+        assertTrue(LrcParser.isEmptyOrNoisePlaceholder("{}"))
+        assertTrue(LrcParser.isEmptyOrNoisePlaceholder("null"))
+        assertTrue(LrcParser.isEmptyOrNoisePlaceholder("【】"))
+        assertFalse(LrcParser.isEmptyOrNoisePlaceholder("故事的小黄花"))
+
+        assertFalse(LrcParser.isTimedLrc("[]"))
+        assertTrue(LrcParser.parse("[]").isEmpty)
+
+        val lrcWithEmptyBrackets = """
+            [00:01.00][]
+            [00:03.00]正常第一句
+            [00:06.00]  [ ]  
+            [00:09.00]正常第二句
+        """.trimIndent()
+        val parsed = LrcParser.parse(lrcWithEmptyBrackets)
+        assertEquals(2, parsed.lines.size)
+        assertEquals("正常第一句", parsed.lines[0].text)
+        assertEquals("正常第二句", parsed.lines[1].text)
+    }
+
+    @Test
+    fun parsesNeteaseYrcWordByWordAndComputesExactKaraokeProgress() {
+        val yrc = """
+            {"t":0,"c":[{"tx":"作词: "},{"tx":"方文山"}]}
+            [10000,2000](10000,500,0)故(10500,500,0)事(11000,500,0)的(11500,500,0)花
+            [13000,2000](13000,1000,0)飘(14000,1000,0)着
+        """.trimIndent()
+
+        assertTrue(LrcParser.isTimedLrc(yrc))
+        val parsed = LrcParser.parse(yrc, "网易云逐字KTV")
+        assertTrue(parsed.hasWordTimings)
+        assertEquals(2, parsed.lines.size)
+        assertEquals("故事的花", parsed.lines[0].text)
+        assertEquals(4, parsed.lines[0].words.size)
+
+        val (pStart, isWord0) = parsed.computeKaraokeProgress(10_000L)
+        assertTrue(isWord0)
+        assertEquals(0.0f, pStart, 0.01f)
+
+        val (pMid, isWordMid) = parsed.computeKaraokeProgress(11_000L)
+        assertTrue(isWordMid)
+        assertEquals(0.5f, pMid, 0.01f)
+
+        val (pEnd, isWordEnd) = parsed.computeKaraokeProgress(12_100L)
+        assertTrue(isWordEnd)
+        assertEquals(1.0f, pEnd, 0.01f)
+    }
+
+    @Test
+    fun computesSmoothLineSweepFallbackForStandardLrc() {
+        val raw = """
+            [00:10.00]第一句歌词
+            [00:14.00]第二句歌词
+        """.trimIndent()
+        val parsed = LrcParser.parse(raw)
+        assertFalse(parsed.hasWordTimings)
+
+        val (p0, isWord0) = parsed.computeKaraokeProgress(10_000L)
+        assertFalse(isWord0)
+        assertEquals(0.0f, p0, 0.01f)
+
+        val (pMid, _) = parsed.computeKaraokeProgress(11_200L)
+        assertTrue(pMid in 0.25f..0.75f)
+    }
 }

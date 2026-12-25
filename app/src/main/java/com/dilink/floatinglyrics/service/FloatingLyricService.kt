@@ -110,7 +110,10 @@ class FloatingLyricService : Service() {
         override fun run() {
             runCatching { MediaRepository.refreshDisplayState() }
             val snap = MediaRepository.snapshot.value
-            val delayMs = if (snap.isPlaying || snap.isDemoMode) 50L else 1000L
+            val delayMs = when {
+                snap.isPlaying || snap.isDemoMode -> if (LyricsPrefs.config.value.karaokeEnabled) 33L else 50L
+                else -> 1000L
+            }
             mainHandler.postDelayed(this, delayMs)
         }
     }
@@ -583,6 +586,8 @@ class FloatingLyricService : Service() {
             }
             setTextSize(TypedValue.COMPLEX_UNIT_SP, cfg.fontSizeSp)
             setTextColor(cfg.textColor)
+            karaokeEnabled = cfg.karaokeEnabled
+            karaokeHighlightColor = cfg.karaokeHighlightColor
             strokeEnabled = cfg.strokeEnabled
             strokeColor = cfg.strokeColor
             strokeWidthPx = strokePx
@@ -718,6 +723,9 @@ class FloatingLyricService : Service() {
                     animateNow = hadPrev
                 )
             }
+            karaokeEnabled = cfg.karaokeEnabled
+            karaokeHighlightColor = cfg.karaokeHighlightColor
+            karaokeProgress = if (cfg.karaokeEnabled) state.karaokeProgress else -1f
         }
 
         val maxUpcoming = (cfg.lyricLineCount - 1).coerceIn(0, secondaryLyricViews.size)

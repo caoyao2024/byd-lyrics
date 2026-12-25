@@ -56,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private val dualPresetViews = mutableListOf<Pair<com.dilink.floatinglyrics.data.DualColorPreset, View>>()
     private val swatchViews = mutableListOf<Pair<Int, View>>()
     private val secondarySwatchViews = mutableListOf<Pair<Int, View>>()
+    private val karaokeSwatchViews = mutableListOf<Pair<Int, View>>()
     private val headerSwatchViews = mutableListOf<Pair<Int, View>>()
     private val strokeSwatchViews = mutableListOf<Pair<Int, View>>()
     private var effectButtons: List<Pair<Int, com.google.android.material.button.MaterialButton>> = emptyList()
@@ -90,6 +91,7 @@ class MainActivity : AppCompatActivity() {
         setupDualColorPresets()
         setupColorSwatches()
         setupSecondaryColorSwatches()
+        setupKaraokeColorSwatches()
         setupHeaderColorSwatches()
         setupStrokeColorSwatches()
         bindInteractions()
@@ -230,6 +232,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupKaraokeColorSwatches() {
+        val row = binding.paneControls.karaokeColorSwatchRow
+        row.removeAllViews()
+        karaokeSwatchViews.clear()
+
+        val sizePx = dpToPx(38f).roundToInt()
+        val marginEndPx = dpToPx(10f).roundToInt()
+
+        for (color in LyricsConfig.PRESET_COLORS) {
+            val v = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
+                    marginEnd = marginEndPx
+                }
+                setOnClickListener {
+                    LyricsPrefs.update { it.copy(karaokeHighlightColor = color, karaokeEnabled = true) }
+                }
+            }
+            row.addView(v)
+            karaokeSwatchViews.add(color to v)
+        }
+    }
+
     private fun setupHeaderColorSwatches() {
         val row = binding.paneControls.headerColorSwatchRow
         row.removeAllViews()
@@ -304,6 +328,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateSecondaryColorSwatchSelection(selectedColor: Int) {
         updateSwatchListSelection(secondarySwatchViews, selectedColor)
+    }
+
+    private fun updateKaraokeColorSwatchSelection(selectedColor: Int) {
+        updateSwatchListSelection(karaokeSwatchViews, selectedColor)
     }
 
     private fun updateHeaderColorSwatchSelection(selectedColor: Int) {
@@ -585,6 +613,20 @@ class MainActivity : AppCompatActivity() {
                 LyricsPrefs.update { it.copy(secondaryTextColor = picked) }
             }
         }
+        ctrl.switchKaraoke.setOnCheckedChangeListener { _, isChecked ->
+            if (!isUpdatingUi) LyricsPrefs.update { it.copy(karaokeEnabled = isChecked) }
+        }
+        ctrl.btnPickKaraokeColor.setOnClickListener {
+            val cur = LyricsPrefs.config.value.karaokeHighlightColor
+            ColorPickerDialog.show(
+                context = this,
+                title = "KTV 已唱高亮颜色 (RGBA)",
+                initialColor = cur,
+                sampleText = "KTV 逐字高亮扫光颜色预览"
+            ) { picked ->
+                LyricsPrefs.update { it.copy(karaokeHighlightColor = picked, karaokeEnabled = true) }
+            }
+        }
         ctrl.btnPickHeaderColor.setOnClickListener {
             val cur = LyricsPrefs.config.value.headerTextColor
             ColorPickerDialog.show(
@@ -748,7 +790,9 @@ class MainActivity : AppCompatActivity() {
                 launch {
                     while (true) {
                         MediaRepository.refreshDisplayState()
-                        kotlinx.coroutines.delay(300L)
+                        val fastPreview = LyricsPrefs.config.value.karaokeEnabled &&
+                            (MediaRepository.snapshot.value.isPlaying || MediaRepository.snapshot.value.isDemoMode)
+                        kotlinx.coroutines.delay(if (fastPreview) 60L else 300L)
                     }
                 }
             }
@@ -827,9 +871,13 @@ class MainActivity : AppCompatActivity() {
         updateDualPresetSelection(cfg.textColor, cfg.secondaryTextColor)
         updateColorSwatchSelection(cfg.textColor)
         updateSecondaryColorSwatchSelection(cfg.secondaryTextColor)
+        updateKaraokeColorSwatchSelection(cfg.karaokeHighlightColor)
         updateHeaderColorSwatchSelection(cfg.headerTextColor)
         ctrl.btnPickPrimaryColor.text = ColorPickerDialog.formatShortRgbaBadge(cfg.textColor)
         ctrl.btnPickSecondaryColor.text = ColorPickerDialog.formatShortRgbaBadge(cfg.secondaryTextColor)
+        ctrl.switchKaraoke.isChecked = cfg.karaokeEnabled
+        ctrl.karaokeOptionsContainer.visibility = if (cfg.karaokeEnabled) View.VISIBLE else View.GONE
+        ctrl.btnPickKaraokeColor.text = ColorPickerDialog.formatShortRgbaBadge(cfg.karaokeHighlightColor)
         ctrl.btnPickHeaderColor.text = ColorPickerDialog.formatShortRgbaBadge(cfg.headerTextColor)
 
         val lineBtnId = when (cfg.lyricLineCount) {
@@ -979,6 +1027,13 @@ class MainActivity : AppCompatActivity() {
             strokeColor = cfg.strokeColor
             strokeWidthPx = baseStrokePx
             setTextColor(cfg.textColor)
+            karaokeEnabled = cfg.karaokeEnabled
+            karaokeHighlightColor = cfg.karaokeHighlightColor
+            karaokeProgress = if (cfg.karaokeEnabled) {
+                if (state.karaokeProgress >= 0f) state.karaokeProgress else 0.58f
+            } else {
+                -1f
+            }
             setTextSize(TypedValue.COMPLEX_UNIT_SP, (cfg.fontSizeSp * previewScale).coerceIn(14f, 36f))
             if (targetPreviewText != lastPreviewPrimaryText) {
                 val hadPrev = lastPreviewPrimaryText.isNotEmpty()
@@ -1292,7 +1347,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine(lastCrash.trim())
                 appendLine()
             }
-            appendLine("=== 四通道媒体监听状态 (v2.6.3) ===")
+            appendLine("=== 四通道媒体监听状态 (v2.7.0) ===")
             appendLine("当前生效源：${ch.activeSourceLabel}")
             appendLine("① 比亚迪媒体中继(BydMediaChannel)：${ch.bydStatus}")
             appendLine("② 标准 MediaSession：${ch.sessionStatus}")
@@ -1301,9 +1356,14 @@ class MainActivity : AppCompatActivity() {
             appendLine()
             appendLine("=== 排版与避让配置 ===")
             val heightLabel = if (cfg.overlayHeightDp <= 0) "自动固定" else "${cfg.overlayHeightDp}dp"
+            val ktvLabel = if (cfg.karaokeEnabled) {
+                if (display.isWordTimedKaraoke) "开(真逐字)" else "开(扫光)"
+            } else {
+                "关"
+            }
             appendLine(
                 "行数=${cfg.lyricLineCount}行 | 特效=${LyricTransitionAnimator.effectLabel(cfg.lyricTransitionEffect)} | " +
-                    "主字号=${cfg.fontSizeSp.roundToInt()}sp | 待播字号=${cfg.secondaryFontSizeSp.roundToInt()}sp | " +
+                    "KTV=$ktvLabel | 主字号=${cfg.fontSizeSp.roundToInt()}sp | 待播字号=${cfg.secondaryFontSizeSp.roundToInt()}sp | " +
                     "固定高度=$heightLabel | 字间距=${String.format(Locale.US, "%.2f", cfg.letterSpacingEm)}em | " +
                     "行间距=${cfg.lineSpacingDp.roundToInt()}dp | 迪迪虾避让=" +
                     if (cfg.didixiaAvoidEnabled) {

@@ -27,6 +27,8 @@ class BydV2ArchitectureTest {
         assertEquals(false, cfg.headerBold)
         assertEquals(2, cfg.lyricLineCount)
         assertEquals(LyricsConfig.EFFECT_SLIDE_UP, cfg.lyricTransitionEffect)
+        assertTrue(cfg.karaokeEnabled)
+        assertEquals(0xFF38BDF8.toInt(), cfg.karaokeHighlightColor)
         assertEquals(20.0f, cfg.secondaryFontSizeSp, 0.001f)
         assertEquals(0, cfg.overlayHeightDp)
         assertEquals(-0.05f, LyricsConfig.MIN_POS_Y, 0.001f)

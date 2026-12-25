@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">车机悬浮歌词</string>
-    <string name="app_subtitle">比亚迪 DiLink v2.6 · 四通道监听与自启动保活</string>
+    <string name="app_subtitle">比亚迪 DiLink v2.7 · 四通道监听与 KTV 逐字高亮</string>
     <string name="notification_listener_label">车机悬浮歌词（读取音乐与歌词）</string>
     <string name="notif_channel_name">悬浮歌词服务</string>
     <string name="notif_channel_desc">保持比亚迪车机平板悬浮歌词实时同步显示</string>

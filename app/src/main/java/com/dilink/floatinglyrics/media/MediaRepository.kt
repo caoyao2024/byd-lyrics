@@ -82,6 +82,8 @@ data class LyricDisplayState(
     val primaryLine: String = "等待车机音乐播放…",
     val secondaryLine: String = "",
     val upcomingLines: List<String> = emptyList(),
+    val karaokeProgress: Float = -1f,
+    val isWordTimedKaraoke: Boolean = false,
     val sourceLabel: String = "待机中",
     val isPlaying: Boolean = false,
     val hasActiveTrack: Boolean = false,
@@ -640,6 +642,7 @@ object MediaRepository {
 
         if (!directLyric.isNullOrBlank()) {
             when (val kind = classifyDirectLyric(directLyric)) {
+                is DirectLyricKind.Ignored -> { /* Ignore empty JSON "[]" / noise placeholders */ }
                 is DirectLyricKind.TimedLrc -> {
                     ingestDirectTimedLrc(
                         rawLrc = directLyric,
@@ -704,7 +707,7 @@ object MediaRepository {
         optionalArtist: String = ""
     ) {
         val cleanRaw = lyricLine.trim()
-        if (cleanRaw.isEmpty()) return
+        if (LrcParser.isEmptyOrNoisePlaceholder(cleanRaw)) return
         val current = _snapshot.value
         if (current.isDemoMode) return
 
@@ -722,6 +725,7 @@ object MediaRepository {
         var resolvedChannel = channelName
 
         when (val kind = classifyDirectLyric(cleanRaw)) {
+            is DirectLyricKind.Ignored -> return
             is DirectLyricKind.TimedLrc -> {
                 ingestDirectTimedLrc(
                     rawLrc = cleanRaw,
@@ -828,6 +832,7 @@ object MediaRepository {
 
         if (!lyric.isNullOrBlank()) {
             when (val kind = classifyDirectLyric(lyric)) {
+                is DirectLyricKind.Ignored -> { /* Ignore empty JSON "[]" / noise placeholders */ }
                 is DirectLyricKind.TimedLrc -> {
                     ingestDirectTimedLrc(
                         rawLrc = lyric,
@@ -901,6 +906,7 @@ object MediaRepository {
             state == PlaybackState.STATE_REWINDING
 
     private sealed class DirectLyricKind {
+        data object Ignored : DirectLyricKind()
         data class TimedLrc(val parsed: ParsedLyrics) : DirectLyricKind()
         data class MultiLinePlain(val lines: List<String>) : DirectLyricKind()
         data class SingleLiveLine(val line: String) : DirectLyricKind()
@@ -908,6 +914,9 @@ object MediaRepository {
 
     private fun classifyDirectLyric(raw: String): DirectLyricKind {
         val trimmed = raw.trim()
+        if (LrcParser.isEmptyOrNoisePlaceholder(trimmed)) {
+            return DirectLyricKind.Ignored
+        }
         if (LrcParser.isTimedLrc(trimmed)) {
             val parsed = LrcParser.parse(trimmed, "播放器直通LRC")
             if (parsed.lines.isNotEmpty()) {
@@ -921,12 +930,15 @@ object MediaRepository {
             .replace('\r', '\n')
         val nonEmptyLines = normalized.lineSequence()
             .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("[") }
+            .filter { it.isNotEmpty() && !it.startsWith("[") && !LrcParser.isEmptyOrNoisePlaceholder(it) }
             .toList()
+        if (nonEmptyLines.isEmpty()) {
+            return DirectLyricKind.Ignored
+        }
         if (nonEmptyLines.size >= 3 || (nonEmptyLines.size >= 2 && normalized.length > 60)) {
             return DirectLyricKind.MultiLinePlain(nonEmptyLines)
         }
-        return DirectLyricKind.SingleLiveLine(nonEmptyLines.firstOrNull() ?: trimmed)
+        return DirectLyricKind.SingleLiveLine(nonEmptyLines.first())
     }
 
     private fun ingestDirectTimedLrc(
@@ -1059,11 +1071,14 @@ object MediaRepository {
             val win = demoLyrics.getDisplayWindow(elapsed, 0L, 0L, maxLines = LyricsConfig.MAX_LYRIC_LINES)
             val line1 = win.firstOrNull().orEmpty()
             val upcoming = if (win.size > 1) win.drop(1) else emptyList()
+            val (kProg, kWordTimed) = demoLyrics.computeKaraokeProgress(elapsed, 0L)
             _displayState.value = LyricDisplayState(
                 songHeader = "♪ ${snap.title} · ${snap.artist}",
                 primaryLine = line1,
                 secondaryLine = upcoming.firstOrNull().orEmpty(),
                 upcomingLines = upcoming,
+                karaokeProgress = kProg,
+                isWordTimedKaraoke = kWordTimed,
                 sourceLabel = "模拟预览",
                 isPlaying = true,
                 hasActiveTrack = true
@@ -1107,7 +1122,7 @@ object MediaRepository {
         }
 
         // Priority 1: Live single-line direct lyric (Bluetooth AVRCP / Broadcast / StatusBar ticker)
-        val hasFreshSingleDirectLyric = snap.directLyricLine.isNotBlank() &&
+        val hasFreshSingleDirectLyric = !LrcParser.isEmptyOrNoisePlaceholder(snap.directLyricLine) &&
             (snap.isBluetoothLiveLyric || (now - snap.directLyricTimestampMs) < 15_000L)
 
         if (hasFreshSingleDirectLyric) {
@@ -1116,6 +1131,8 @@ object MediaRepository {
                 primaryLine = snap.directLyricLine,
                 secondaryLine = "",
                 upcomingLines = emptyList(),
+                karaokeProgress = -1f,
+                isWordTimedKaraoke = false,
                 sourceLabel = snap.sourceChannel,
                 isPlaying = snap.isPlaying,
                 hasActiveTrack = true,
@@ -1131,11 +1148,14 @@ object MediaRepository {
             val win = directParsedLyrics.getDisplayWindow(posMs, cfg.lyricOffsetMs, 0L, maxLines = LyricsConfig.MAX_LYRIC_LINES)
             val line1 = win.firstOrNull().orEmpty()
             val upcoming = if (win.size > 1) win.drop(1) else emptyList()
+            val (kProg, kWordTimed) = directParsedLyrics.computeKaraokeProgress(posMs, cfg.lyricOffsetMs)
             _displayState.value = LyricDisplayState(
                 songHeader = header,
                 primaryLine = line1.ifBlank { snap.title },
                 secondaryLine = upcoming.firstOrNull().orEmpty(),
                 upcomingLines = upcoming,
+                karaokeProgress = if (line1.isNotBlank()) kProg else -1f,
+                isWordTimedKaraoke = kWordTimed,
                 sourceLabel = directParsedLyrics.sourceName.ifBlank { "播放器直通LRC" },
                 isPlaying = snap.isPlaying,
                 hasActiveTrack = true,
@@ -1151,11 +1171,14 @@ object MediaRepository {
             val win = matchedParsedLyrics.getDisplayWindow(posMs, cfg.lyricOffsetMs, 0L, maxLines = LyricsConfig.MAX_LYRIC_LINES)
             val line1 = win.firstOrNull().orEmpty()
             val upcoming = if (win.size > 1) win.drop(1) else emptyList()
+            val (kProg, kWordTimed) = matchedParsedLyrics.computeKaraokeProgress(posMs, cfg.lyricOffsetMs)
             _displayState.value = LyricDisplayState(
                 songHeader = header,
                 primaryLine = line1.ifBlank { snap.title },
                 secondaryLine = upcoming.firstOrNull().orEmpty(),
                 upcomingLines = upcoming,
+                karaokeProgress = if (line1.isNotBlank()) kProg else -1f,
+                isWordTimedKaraoke = kWordTimed,
                 sourceLabel = matchedParsedLyrics.sourceName.ifBlank { snap.sourceChannel },
                 isPlaying = snap.isPlaying,
                 hasActiveTrack = true,

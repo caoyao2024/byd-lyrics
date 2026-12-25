@@ -29,6 +29,8 @@ data class LyricsConfig(
     val showSongInfo: Boolean = true,
     val textGravity: Int = GRAVITY_CENTER,
     val lyricTransitionEffect: Int = EFFECT_SLIDE_UP,
+    val karaokeEnabled: Boolean = true,
+    val karaokeHighlightColor: Int = 0xFF38BDF8.toInt(),
     val locked: Boolean = false,
     val hideWhenPaused: Boolean = false,
     val hideOnPanorama: Boolean = true,
@@ -170,6 +172,8 @@ object LyricsPrefs {
     private const val KEY_SHOW_SONG_INFO = "show_song_info"
     private const val KEY_TEXT_GRAVITY = "text_gravity"
     private const val KEY_TRANSITION_EFFECT = "lyric_transition_effect"
+    private const val KEY_KARAOKE_ENABLED = "karaoke_enabled"
+    private const val KEY_KARAOKE_HIGHLIGHT_COLOR = "karaoke_highlight_color"
     private const val KEY_LOCKED = "locked"
     private const val KEY_HIDE_PAUSED = "hide_when_paused"
     private const val KEY_HIDE_PANORAMA = "hide_on_panorama"
@@ -281,6 +285,8 @@ object LyricsPrefs {
             textGravity = prefs.getInt(KEY_TEXT_GRAVITY, LyricsConfig.GRAVITY_CENTER),
             lyricTransitionEffect = prefs.getInt(KEY_TRANSITION_EFFECT, LyricsConfig.EFFECT_SLIDE_UP)
                 .coerceIn(LyricsConfig.EFFECT_FLIP_3D, LyricsConfig.EFFECT_SPRING_DROP),
+            karaokeEnabled = prefs.getBoolean(KEY_KARAOKE_ENABLED, true),
+            karaokeHighlightColor = prefs.getInt(KEY_KARAOKE_HIGHLIGHT_COLOR, 0xFF38BDF8.toInt()),
             locked = prefs.getBoolean(KEY_LOCKED, false),
             hideWhenPaused = prefs.getBoolean(KEY_HIDE_PAUSED, false),
             hideOnPanorama = prefs.getBoolean(KEY_HIDE_PANORAMA, true),
@@ -349,6 +355,8 @@ object LyricsPrefs {
                     KEY_TRANSITION_EFFECT,
                     next.lyricTransitionEffect.coerceIn(LyricsConfig.EFFECT_FLIP_3D, LyricsConfig.EFFECT_SPRING_DROP)
                 )
+                .putBoolean(KEY_KARAOKE_ENABLED, next.karaokeEnabled)
+                .putInt(KEY_KARAOKE_HIGHLIGHT_COLOR, next.karaokeHighlightColor)
                 .putBoolean(KEY_LOCKED, next.locked)
                 .putBoolean(KEY_HIDE_PAUSED, next.hideWhenPaused)
                 .putBoolean(KEY_HIDE_PANORAMA, next.hideOnPanorama)
