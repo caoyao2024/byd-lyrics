@@ -790,9 +790,13 @@ class MainActivity : AppCompatActivity() {
                 launch {
                     while (true) {
                         MediaRepository.refreshDisplayState()
-                        val fastPreview = LyricsPrefs.config.value.karaokeEnabled &&
-                            (MediaRepository.snapshot.value.isPlaying || MediaRepository.snapshot.value.isDemoMode)
-                        kotlinx.coroutines.delay(if (fastPreview) 60L else 300L)
+                        val cfg = LyricsPrefs.config.value
+                        if (cfg.karaokeEnabled) {
+                            renderPreview(MediaRepository.displayState.value, cfg)
+                            kotlinx.coroutines.delay(45L)
+                        } else {
+                            kotlinx.coroutines.delay(300L)
+                        }
                     }
                 }
             }
@@ -970,12 +974,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderPreview(state: LyricDisplayState, cfg: LyricsConfig) {
         val status = binding.paneStatus
-        status.tvSourceBadge.text = state.sourceLabel
-
-        val candidateLabel = if (state.candidateCount > 1) {
-            "切换歌词源 (${state.candidateIndex + 1}/${state.candidateCount})"
+        val ktvBadgeSuffix = if (cfg.karaokeEnabled && state.karaokeProgress >= 0f) {
+            if (state.isWordTimedKaraoke) " · KTV真逐字" else " · KTV扫光"
         } else {
-            "重新匹配歌词"
+            ""
+        }
+        status.tvSourceBadge.text = "${state.sourceLabel}$ktvBadgeSuffix"
+
+        val candidateLabel = when {
+            state.candidateCount > 1 ->
+                "歌词源：${state.sourceLabel} (${state.candidateIndex + 1}/${state.candidateCount}) · 切换"
+            state.hasActiveTrack ->
+                "当前源：${state.sourceLabel} · 重新匹配"
+            else ->
+                "当前通道：${state.sourceLabel} · 重新匹配"
         }
         status.btnNextCandidate.text = candidateLabel
 
@@ -1030,7 +1042,11 @@ class MainActivity : AppCompatActivity() {
             karaokeEnabled = cfg.karaokeEnabled
             karaokeHighlightColor = cfg.karaokeHighlightColor
             karaokeProgress = if (cfg.karaokeEnabled) {
-                if (state.karaokeProgress >= 0f) state.karaokeProgress else 0.58f
+                if (state.karaokeProgress >= 0f) {
+                    state.karaokeProgress
+                } else {
+                    (android.os.SystemClock.elapsedRealtime() % 3_200L) / 3_200f
+                }
             } else {
                 -1f
             }
@@ -1347,7 +1363,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine(lastCrash.trim())
                 appendLine()
             }
-            appendLine("=== 四通道媒体监听状态 (v2.7.0) ===")
+            appendLine("=== 四通道媒体监听状态 (v2.7.1) ===")
             appendLine("当前生效源：${ch.activeSourceLabel}")
             appendLine("① 比亚迪媒体中继(BydMediaChannel)：${ch.bydStatus}")
             appendLine("② 标准 MediaSession：${ch.sessionStatus}")

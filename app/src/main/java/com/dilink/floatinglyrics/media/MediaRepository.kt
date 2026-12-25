@@ -1121,28 +1121,7 @@ object MediaRepository {
             }
         }
 
-        // Priority 1: Live single-line direct lyric (Bluetooth AVRCP / Broadcast / StatusBar ticker)
-        val hasFreshSingleDirectLyric = !LrcParser.isEmptyOrNoisePlaceholder(snap.directLyricLine) &&
-            (snap.isBluetoothLiveLyric || (now - snap.directLyricTimestampMs) < 15_000L)
-
-        if (hasFreshSingleDirectLyric) {
-            _displayState.value = LyricDisplayState(
-                songHeader = header,
-                primaryLine = snap.directLyricLine,
-                secondaryLine = "",
-                upcomingLines = emptyList(),
-                karaokeProgress = -1f,
-                isWordTimedKaraoke = false,
-                sourceLabel = snap.sourceChannel,
-                isPlaying = snap.isPlaying,
-                hasActiveTrack = true,
-                candidateCount = candidates.size,
-                candidateIndex = candidateIndex
-            )
-            return
-        }
-
-        // Priority 2: Player/relay embedded timed LRC
+        // Priority 1: Player / BYD head unit embedded timed LRC (always highest priority)
         if (!directParsedLyrics.isEmpty) {
             val posMs = snap.currentPositionMs(now)
             val win = directParsedLyrics.getDisplayWindow(posMs, cfg.lyricOffsetMs, 0L, maxLines = LyricsConfig.MAX_LYRIC_LINES)
@@ -1156,7 +1135,35 @@ object MediaRepository {
                 upcomingLines = upcoming,
                 karaokeProgress = if (line1.isNotBlank()) kProg else -1f,
                 isWordTimedKaraoke = kWordTimed,
-                sourceLabel = directParsedLyrics.sourceName.ifBlank { "播放器直通LRC" },
+                sourceLabel = directParsedLyrics.sourceName.ifBlank { "车机内嵌LRC" },
+                isPlaying = snap.isPlaying,
+                hasActiveTrack = true,
+                candidateCount = candidates.size,
+                candidateIndex = candidateIndex
+            )
+            return
+        }
+
+        // Priority 2: Live single-line direct lyric (Bluetooth AVRCP / Broadcast / StatusBar ticker)
+        val hasFreshSingleDirectLyric = !LrcParser.isEmptyOrNoisePlaceholder(snap.directLyricLine) &&
+            (snap.isBluetoothLiveLyric || (now - snap.directLyricTimestampMs) < 15_000L)
+
+        if (hasFreshSingleDirectLyric) {
+            val elapsedMs = (now - snap.directLyricTimestampMs).coerceAtLeast(0L)
+            val estLineDurMs = maxOf(2_200L, snap.directLyricLine.length * 340L).coerceIn(2_000L, 6_500L)
+            val liveKaraokeProgress = if (snap.isPlaying) {
+                (elapsedMs.toFloat() / estLineDurMs.toFloat()).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+            _displayState.value = LyricDisplayState(
+                songHeader = header,
+                primaryLine = snap.directLyricLine,
+                secondaryLine = "",
+                upcomingLines = emptyList(),
+                karaokeProgress = liveKaraokeProgress,
+                isWordTimedKaraoke = false,
+                sourceLabel = snap.sourceChannel,
                 isPlaying = snap.isPlaying,
                 hasActiveTrack = true,
                 candidateCount = candidates.size,
