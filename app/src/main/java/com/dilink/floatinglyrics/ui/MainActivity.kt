@@ -635,12 +635,12 @@ class MainActivity : AppCompatActivity() {
 
         // 6 Popular Lyric Transition Effects
         effectButtons = listOf(
-            LyricsConfig.EFFECT_NONE to ctrl.btnEffectNone,
+            LyricsConfig.EFFECT_FLIP_3D to ctrl.btnEffectFlip3d,
             LyricsConfig.EFFECT_FADE to ctrl.btnEffectFade,
             LyricsConfig.EFFECT_SLIDE_UP to ctrl.btnEffectSlideUp,
             LyricsConfig.EFFECT_SCALE_POP to ctrl.btnEffectScalePop,
             LyricsConfig.EFFECT_GLIDE_HORIZONTAL to ctrl.btnEffectGlide,
-            LyricsConfig.EFFECT_TYPEWRITER to ctrl.btnEffectTypewriter
+            LyricsConfig.EFFECT_SPRING_DROP to ctrl.btnEffectSpringDrop
         )
         effectButtons.forEach { (effectId, btn) ->
             btn.setOnClickListener {
@@ -1266,7 +1266,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine(lastCrash.trim())
                 appendLine()
             }
-            appendLine("=== 四通道媒体监听状态 (v2.4.0) ===")
+            appendLine("=== 四通道媒体监听状态 (v2.5.0) ===")
             appendLine("当前生效源：${ch.activeSourceLabel}")
             appendLine("① 比亚迪媒体中继(BydMediaChannel)：${ch.bydStatus}")
             appendLine("② 标准 MediaSession：${ch.sessionStatus}")

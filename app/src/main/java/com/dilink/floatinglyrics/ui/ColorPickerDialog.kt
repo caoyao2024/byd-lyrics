@@ -317,6 +317,6 @@ object ColorPickerDialog {
     fun formatShortRgbaBadge(color: Int): String {
         val alphaPct = (Color.alpha(color) * 100f / 255f).roundToInt()
         val rgb = String.format(Locale.US, "#%06X", color and 0x00FFFFFF)
-        return if (alphaPct >= 100) "RGBA $rgb" else "RGBA $rgb · $alphaPct%"
+        return if (alphaPct >= 100) rgb else "$rgb · $alphaPct%"
     }
 }

@@ -59,12 +59,12 @@ data class LyricsConfig(
         const val THEME_DARK = 1
         const val THEME_LIGHT = 2
 
-        const val EFFECT_NONE = 0
+        const val EFFECT_FLIP_3D = 0
         const val EFFECT_FADE = 1
         const val EFFECT_SLIDE_UP = 2
         const val EFFECT_SCALE_POP = 3
         const val EFFECT_GLIDE_HORIZONTAL = 4
-        const val EFFECT_TYPEWRITER = 5
+        const val EFFECT_SPRING_DROP = 5
 
         const val MIN_LYRIC_LINES = 1
         const val MAX_LYRIC_LINES = 5
@@ -256,7 +256,7 @@ object LyricsPrefs {
             showSongInfo = prefs.getBoolean(KEY_SHOW_SONG_INFO, true),
             textGravity = prefs.getInt(KEY_TEXT_GRAVITY, LyricsConfig.GRAVITY_CENTER),
             lyricTransitionEffect = prefs.getInt(KEY_TRANSITION_EFFECT, LyricsConfig.EFFECT_SLIDE_UP)
-                .coerceIn(LyricsConfig.EFFECT_NONE, LyricsConfig.EFFECT_TYPEWRITER),
+                .coerceIn(LyricsConfig.EFFECT_FLIP_3D, LyricsConfig.EFFECT_SPRING_DROP),
             locked = prefs.getBoolean(KEY_LOCKED, false),
             hideWhenPaused = prefs.getBoolean(KEY_HIDE_PAUSED, false),
             hideOnPanorama = prefs.getBoolean(KEY_HIDE_PANORAMA, true),
@@ -311,7 +311,7 @@ object LyricsPrefs {
                 .putInt(KEY_TEXT_GRAVITY, next.textGravity)
                 .putInt(
                     KEY_TRANSITION_EFFECT,
-                    next.lyricTransitionEffect.coerceIn(LyricsConfig.EFFECT_NONE, LyricsConfig.EFFECT_TYPEWRITER)
+                    next.lyricTransitionEffect.coerceIn(LyricsConfig.EFFECT_FLIP_3D, LyricsConfig.EFFECT_SPRING_DROP)
                 )
                 .putBoolean(KEY_LOCKED, next.locked)
                 .putBoolean(KEY_HIDE_PAUSED, next.hideWhenPaused)

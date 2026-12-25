@@ -4,18 +4,17 @@ import android.util.TypedValue
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.TextView
-import com.dilink.floatinglyrics.R
 import com.dilink.floatinglyrics.data.LyricsConfig
 
 /**
  * Lightweight, 60fps hardware-accelerated lyric transition effects for BYD DiLink.
- * Supports 6 popular styles:
- * - EFFECT_NONE: instant switch
+ * Supports 6 curated styles:
  * - EFFECT_FADE: gentle fade-in
  * - EFFECT_SLIDE_UP: Apple Music / NetEase vertical roll-up
  * - EFFECT_SCALE_POP: QQ Music elastic focus pop
  * - EFFECT_GLIDE_HORIZONTAL: Kugou / cockpit horizontal glide
- * - EFFECT_TYPEWRITER: viral progressive character reveal
+ * - EFFECT_FLIP_3D: 3D perspective X-axis flip-in
+ * - EFFECT_SPRING_DROP: top-down elastic spring drop
  */
 object LyricTransitionAnimator {
 
@@ -24,10 +23,6 @@ object LyricTransitionAnimator {
 
     fun cancel(view: TextView) {
         view.animate().cancel()
-        (view.getTag(R.id.tag_typewriter_runnable) as? Runnable)?.let { old ->
-            view.removeCallbacks(old)
-            view.setTag(R.id.tag_typewriter_runnable, null)
-        }
     }
 
     fun applyPrimaryTransition(
@@ -37,7 +32,7 @@ object LyricTransitionAnimator {
         animateNow: Boolean = true
     ) {
         cancel(view)
-        if (!animateNow || effect == LyricsConfig.EFFECT_NONE || newText.isEmpty()) {
+        if (!animateNow || newText.isEmpty()) {
             resetTransforms(view)
             view.text = newText
             return
@@ -99,29 +94,35 @@ object LyricTransitionAnimator {
                     .start()
             }
 
-            LyricsConfig.EFFECT_TYPEWRITER -> {
+            LyricsConfig.EFFECT_FLIP_3D -> {
                 resetTransforms(view)
-                val cpCount = newText.codePointCount(0, newText.length)
-                if (cpCount <= 2) {
-                    view.text = newText
-                    return
-                }
-                val stepMs = (360L / cpCount).coerceIn(18L, 55L)
-                var shownCp = 1
-                val runnable = object : Runnable {
-                    override fun run() {
-                        val endOffset = newText.offsetByCodePoints(0, shownCp.coerceAtMost(cpCount))
-                        view.text = newText.substring(0, endOffset)
-                        if (shownCp < cpCount) {
-                            shownCp++
-                            view.postDelayed(this, stepMs)
-                        } else {
-                            view.setTag(R.id.tag_typewriter_runnable, null)
-                        }
-                    }
-                }
-                view.setTag(R.id.tag_typewriter_runnable, runnable)
-                runnable.run()
+                view.cameraDistance = 12_000f * dm.density
+                view.alpha = 0.15f
+                view.rotationX = 68f
+                view.text = newText
+                view.animate()
+                    .alpha(1f)
+                    .rotationX(0f)
+                    .setDuration(320L)
+                    .setInterpolator(decelerate)
+                    .start()
+            }
+
+            LyricsConfig.EFFECT_SPRING_DROP -> {
+                resetTransforms(view)
+                view.alpha = 0.15f
+                view.translationY = -dp(16f)
+                view.scaleX = 1.06f
+                view.scaleY = 1.06f
+                view.text = newText
+                view.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(300L)
+                    .setInterpolator(overshoot)
+                    .start()
             }
 
             else -> {
@@ -138,7 +139,7 @@ object LyricTransitionAnimator {
         hadPrevious: Boolean
     ) {
         cancel(view)
-        if (!hadPrevious || effect == LyricsConfig.EFFECT_NONE) {
+        if (!hadPrevious) {
             resetTransforms(view)
             view.text = newText
             return
@@ -160,6 +161,17 @@ object LyricTransitionAnimator {
                 view.translationX = dp(12f)
                 view.animate().alpha(1f).translationX(0f).setDuration(220L).setInterpolator(decelerate).start()
             }
+            LyricsConfig.EFFECT_SPRING_DROP -> {
+                view.alpha = 0.25f
+                view.translationY = -dp(8f)
+                view.animate().alpha(1f).translationY(0f).setDuration(220L).setInterpolator(decelerate).start()
+            }
+            LyricsConfig.EFFECT_FLIP_3D -> {
+                view.cameraDistance = 12_000f * dm.density
+                view.alpha = 0.25f
+                view.rotationX = 42f
+                view.animate().alpha(1f).rotationX(0f).setDuration(240L).setInterpolator(decelerate).start()
+            }
             else -> {
                 view.alpha = 0.30f
                 view.animate().alpha(1f).setDuration(200L).setInterpolator(decelerate).start()
@@ -173,15 +185,16 @@ object LyricTransitionAnimator {
         view.translationY = 0f
         view.scaleX = 1f
         view.scaleY = 1f
+        view.rotationX = 0f
     }
 
     fun effectLabel(effect: Int): String = when (effect) {
-        LyricsConfig.EFFECT_NONE -> "无特效"
+        LyricsConfig.EFFECT_FLIP_3D -> "3D 翻转"
         LyricsConfig.EFFECT_FADE -> "柔和淡入"
         LyricsConfig.EFFECT_SLIDE_UP -> "上滑滚屏"
         LyricsConfig.EFFECT_SCALE_POP -> "弹性聚焦"
         LyricsConfig.EFFECT_GLIDE_HORIZONTAL -> "流光侧滑"
-        LyricsConfig.EFFECT_TYPEWRITER -> "逐字打字机"
+        LyricsConfig.EFFECT_SPRING_DROP -> "轻盈落入"
         else -> "上滑滚屏"
     }
 }
