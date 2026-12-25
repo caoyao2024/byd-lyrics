@@ -19,4 +19,6 @@
     <color name="status_off_bg">#E5E7EB</color>
     <color name="preview_canvas_start">#1E293B</color>
     <color name="preview_canvas_end">#0F172A</color>
+    <color name="slider_track_inactive">#D5E0EE</color>
+    <color name="slider_halo">#330066CC</color>
 </resources>

@@ -12,8 +12,8 @@ android {
         // Compatible across BYD DiLink 1.0 (Android 7.1) through DiLink 5.x / UI7 (Android 12-14+)
         minSdk = 24
         targetSdk = 34
-        versionCode = 12
-        versionName = "2.2.1"
+        versionCode = 13
+        versionName = "2.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -6,10 +6,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+data class DualColorPreset(
+    val name: String,
+    val primaryColor: Int,
+    val secondaryColor: Int
+)
+
 data class LyricsConfig(
     val overlayEnabled: Boolean = false,
     val fontSizeSp: Float = 28f,
     val textColor: Int = 0xFFFFFFFF.toInt(),
+    val secondaryTextColor: Int = 0xFFBAE6FD.toInt(),
     val strokeEnabled: Boolean = true,
     val strokeColor: Int = 0xFF000000.toInt(),
     val strokeWidthDp: Float = 2.5f,
@@ -66,10 +73,39 @@ data class LyricsConfig(
 
         val PRESET_COLORS = intArrayOf(
             0xFFFFFFFF.toInt(), // 纯净白
+            0xFFE2E8F0.toInt(), // 冰川银
             0xFFFFD166.toInt(), // 星耀金
+            0xFFFDE047.toInt(), // 晨光黄
             0xFF38BDF8.toInt(), // 冰河青
+            0xFF2DD4BF.toInt(), // 薄荷青
+            0xFF4ADE80.toInt(), // 清新绿
             0xFFFB923C.toInt(), // 活力橙
-            0xFF4ADE80.toInt()  // 清新绿
+            0xFFF472B6.toInt(), // 樱花粉
+            0xFFC084FC.toInt()  // 星云紫
+        )
+
+        val PRESET_SECONDARY_COLORS = intArrayOf(
+            0xFFBAE6FD.toInt(), // 冰雾蓝
+            0xFFCBD5E1.toInt(), // 柔雾灰
+            0xFFFDE68A.toInt(), // 暖香金
+            0xFFE0F2FE.toInt(), // 天空浅蓝
+            0xFFCCFBF1.toInt(), // 浅薄荷
+            0xFFDCFCE7.toInt(), // 柔芽绿
+            0xFFFED7AA.toInt(), // 浅杏橙
+            0xFFFCE7F3.toInt(), // 柔樱粉
+            0xFFEDE9FE.toInt(), // 浅薰衣草
+            0xFFFFFFFF.toInt()  // 纯白
+        )
+
+        val DUAL_COLOR_PRESETS = listOf(
+            DualColorPreset("极简白蓝", 0xFFFFFFFF.toInt(), 0xFFBAE6FD.toInt()),
+            DualColorPreset("星耀鎏金", 0xFFFFD166.toInt(), 0xFFFDE68A.toInt()),
+            DualColorPreset("冰河极光", 0xFF38BDF8.toInt(), 0xFFE0F2FE.toInt()),
+            DualColorPreset("日落琥珀", 0xFFFB923C.toInt(), 0xFFFED7AA.toInt()),
+            DualColorPreset("森系薄荷", 0xFF4ADE80.toInt(), 0xFFDCFCE7.toInt()),
+            DualColorPreset("霓虹樱粉", 0xFFF472B6.toInt(), 0xFFFCE7F3.toInt()),
+            DualColorPreset("星云紫电", 0xFFC084FC.toInt(), 0xFFEDE9FE.toInt()),
+            DualColorPreset("赛博青金", 0xFF2DD4BF.toInt(), 0xFFFDE047.toInt())
         )
 
         val PRESET_STROKE_COLORS = intArrayOf(
@@ -90,6 +126,7 @@ object LyricsPrefs {
     private const val KEY_OVERLAY_ENABLED = "overlay_enabled"
     private const val KEY_FONT_SIZE = "font_size_sp"
     private const val KEY_TEXT_COLOR = "text_color"
+    private const val KEY_SECONDARY_TEXT_COLOR = "secondary_text_color"
     private const val KEY_STROKE_ENABLED = "stroke_enabled"
     private const val KEY_STROKE_COLOR = "stroke_color"
     private const val KEY_STROKE_WIDTH_DP = "stroke_width_dp"
@@ -174,6 +211,7 @@ object LyricsPrefs {
             overlayEnabled = prefs.getBoolean(KEY_OVERLAY_ENABLED, false),
             fontSizeSp = prefs.getFloat(KEY_FONT_SIZE, 28f).coerceIn(LyricsConfig.MIN_FONT_SP, LyricsConfig.MAX_FONT_SP),
             textColor = prefs.getInt(KEY_TEXT_COLOR, 0xFFFFFFFF.toInt()),
+            secondaryTextColor = prefs.getInt(KEY_SECONDARY_TEXT_COLOR, 0xFFBAE6FD.toInt()),
             strokeEnabled = prefs.getBoolean(KEY_STROKE_ENABLED, true),
             strokeColor = prefs.getInt(KEY_STROKE_COLOR, 0xFF000000.toInt()),
             strokeWidthDp = prefs.getFloat(KEY_STROKE_WIDTH_DP, 2.5f)
@@ -215,6 +253,7 @@ object LyricsPrefs {
                 .putBoolean(KEY_OVERLAY_ENABLED, next.overlayEnabled)
                 .putFloat(KEY_FONT_SIZE, next.fontSizeSp.coerceIn(LyricsConfig.MIN_FONT_SP, LyricsConfig.MAX_FONT_SP))
                 .putInt(KEY_TEXT_COLOR, next.textColor)
+                .putInt(KEY_SECONDARY_TEXT_COLOR, next.secondaryTextColor)
                 .putBoolean(KEY_STROKE_ENABLED, next.strokeEnabled)
                 .putInt(KEY_STROKE_COLOR, next.strokeColor)
                 .putFloat(

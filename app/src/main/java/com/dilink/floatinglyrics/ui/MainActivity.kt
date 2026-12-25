@@ -52,7 +52,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private var isUpdatingUi = false
+    private val dualPresetViews = mutableListOf<Pair<com.dilink.floatinglyrics.data.DualColorPreset, View>>()
     private val swatchViews = mutableListOf<Pair<Int, View>>()
+    private val secondarySwatchViews = mutableListOf<Pair<Int, View>>()
     private val strokeSwatchViews = mutableListOf<Pair<Int, View>>()
     private var pendingLocalScan = false
 
@@ -80,7 +82,9 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        setupDualColorPresets()
         setupColorSwatches()
+        setupSecondaryColorSwatches()
         setupStrokeColorSwatches()
         bindInteractions()
         observeState()
@@ -114,13 +118,75 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupDualColorPresets() {
+        val row = binding.paneControls.dualPresetRow
+        row.removeAllViews()
+        dualPresetViews.clear()
+
+        val dotSize = dpToPx(16f).roundToInt()
+        val padH = dpToPx(11f).roundToInt()
+        val padV = dpToPx(7f).roundToInt()
+        val marginEndPx = dpToPx(8f).roundToInt()
+        val textColorPrimary = ContextCompat.getColor(this, R.color.text_primary)
+        val dotBorder = ContextCompat.getColor(this, R.color.stroke_card)
+
+        for (preset in LyricsConfig.DUAL_COLOR_PRESETS) {
+            val chip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(padH, padV, padH, padV)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = marginEndPx }
+                setOnClickListener {
+                    LyricsPrefs.update {
+                        it.copy(
+                            textColor = preset.primaryColor,
+                            secondaryTextColor = preset.secondaryColor
+                        )
+                    }
+                }
+            }
+            val dot1 = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dotSize, dotSize)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(preset.primaryColor)
+                    setStroke(dpToPx(1f).roundToInt().coerceAtLeast(1), dotBorder)
+                }
+            }
+            val dot2 = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dotSize, dotSize).apply {
+                    marginStart = -dpToPx(5f).roundToInt()
+                    marginEnd = dpToPx(6f).roundToInt()
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(preset.secondaryColor)
+                    setStroke(dpToPx(1f).roundToInt().coerceAtLeast(1), dotBorder)
+                }
+            }
+            val label = TextView(this).apply {
+                text = preset.name
+                setTextColor(textColorPrimary)
+                textSize = 12f
+            }
+            chip.addView(dot1)
+            chip.addView(dot2)
+            chip.addView(label)
+            row.addView(chip)
+            dualPresetViews.add(preset to chip)
+        }
+    }
+
     private fun setupColorSwatches() {
         val row = binding.paneControls.colorSwatchRow
         row.removeAllViews()
         swatchViews.clear()
 
-        val sizePx = dpToPx(42f).roundToInt()
-        val marginEndPx = dpToPx(14f).roundToInt()
+        val sizePx = dpToPx(38f).roundToInt()
+        val marginEndPx = dpToPx(10f).roundToInt()
 
         for (color in LyricsConfig.PRESET_COLORS) {
             val v = View(this).apply {
@@ -136,13 +202,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupSecondaryColorSwatches() {
+        val row = binding.paneControls.secondaryColorSwatchRow
+        row.removeAllViews()
+        secondarySwatchViews.clear()
+
+        val sizePx = dpToPx(38f).roundToInt()
+        val marginEndPx = dpToPx(10f).roundToInt()
+
+        for (color in LyricsConfig.PRESET_SECONDARY_COLORS) {
+            val v = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
+                    marginEnd = marginEndPx
+                }
+                setOnClickListener {
+                    LyricsPrefs.update { it.copy(secondaryTextColor = color) }
+                }
+            }
+            row.addView(v)
+            secondarySwatchViews.add(color to v)
+        }
+    }
+
     private fun setupStrokeColorSwatches() {
         val row = binding.paneControls.strokeColorSwatchRow
         row.removeAllViews()
         strokeSwatchViews.clear()
 
         val sizePx = dpToPx(38f).roundToInt()
-        val marginEndPx = dpToPx(12f).roundToInt()
+        val marginEndPx = dpToPx(10f).roundToInt()
 
         for (color in LyricsConfig.PRESET_STROKE_COLORS) {
             val v = View(this).apply {
@@ -158,8 +246,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateDualPresetSelection(primaryColor: Int, secondaryColor: Int) {
+        val accentColor = ContextCompat.getColor(this, R.color.accent_primary)
+        val borderColor = ContextCompat.getColor(this, R.color.stroke_card)
+        val cardElevated = ContextCompat.getColor(this, R.color.bg_card_elevated)
+        val cardBg = ContextCompat.getColor(this, R.color.bg_card)
+        val strokeSel = dpToPx(2f).roundToInt().coerceAtLeast(2)
+        val strokeNorm = dpToPx(1f).roundToInt().coerceAtLeast(1)
+
+        dualPresetViews.forEach { (preset, view) ->
+            val selected = preset.primaryColor == primaryColor && preset.secondaryColor == secondaryColor
+            view.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpToPx(20f)
+                setColor(if (selected) cardElevated else cardBg)
+                setStroke(if (selected) strokeSel else strokeNorm, if (selected) accentColor else borderColor)
+            }
+        }
+    }
+
     private fun updateColorSwatchSelection(selectedColor: Int) {
         updateSwatchListSelection(swatchViews, selectedColor)
+    }
+
+    private fun updateSecondaryColorSwatchSelection(selectedColor: Int) {
+        updateSwatchListSelection(secondarySwatchViews, selectedColor)
     }
 
     private fun updateStrokeColorSwatchSelection(selectedColor: Int) {
@@ -173,7 +284,7 @@ class MainActivity : AppCompatActivity() {
         val borderColor = ContextCompat.getColor(this, R.color.stroke_card)
 
         views.forEach { (color, view) ->
-            val selected = color == selectedColor
+            val selected = (color and 0x00FFFFFF) == (selectedColor and 0x00FFFFFF)
             view.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(color)
@@ -182,8 +293,8 @@ class MainActivity : AppCompatActivity() {
                     if (selected) accentColor else borderColor
                 )
             }
-            view.scaleX = if (selected) 1.12f else 1.0f
-            view.scaleY = if (selected) 1.12f else 1.0f
+            view.scaleX = if (selected) 1.10f else 1.0f
+            view.scaleY = if (selected) 1.10f else 1.0f
         }
     }
 
@@ -374,6 +485,41 @@ class MainActivity : AppCompatActivity() {
             ).show()
         }
 
+        // Custom color pickers (primary, secondary, stroke)
+        ctrl.btnPickPrimaryColor.setOnClickListener {
+            val cur = LyricsPrefs.config.value.textColor
+            ColorPickerDialog.show(
+                context = this,
+                title = "自定义当前播放歌词颜色",
+                initialColor = cur,
+                sampleText = "当前播放歌词效果预览"
+            ) { picked ->
+                LyricsPrefs.update { it.copy(textColor = picked) }
+            }
+        }
+        ctrl.btnPickSecondaryColor.setOnClickListener {
+            val cur = LyricsPrefs.config.value.secondaryTextColor
+            ColorPickerDialog.show(
+                context = this,
+                title = "自定义待播放歌词颜色",
+                initialColor = cur,
+                sampleText = "下一句待播放歌词预告效果"
+            ) { picked ->
+                LyricsPrefs.update { it.copy(secondaryTextColor = picked) }
+            }
+        }
+        ctrl.btnPickStrokeColor.setOnClickListener {
+            val cur = LyricsPrefs.config.value.strokeColor
+            ColorPickerDialog.show(
+                context = this,
+                title = "自定义文本外描边颜色",
+                initialColor = cur,
+                sampleText = "外描边色彩预览"
+            ) { picked ->
+                LyricsPrefs.update { it.copy(strokeColor = picked, strokeEnabled = true) }
+            }
+        }
+
         // Style & Text Stroke controls
         ctrl.toggleGravity.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked || isUpdatingUi) return@addOnButtonCheckedListener
@@ -544,13 +690,19 @@ class MainActivity : AppCompatActivity() {
         val gapSnap = ((cfg.didixiaGapWidthDp / 4f).roundToInt() * 4).coerceIn(32, 200)
         ctrl.sliderDidixiaGapWidth.value = gapSnap.toFloat()
         ctrl.tvDidixiaGapWidthValue.text = "$gapSnap dp"
+        val targetRowLabel = if (cfg.showSongInfo) "顶部歌名行" else "首行歌词"
         ctrl.tvDidixiaHint.text = String.format(
             Locale.US,
-            "当前留白约 %.1f 个汉字宽度（偏移基于悬浮框水平中心）· 示例：我是歌词我（留白）是歌词我是歌词",
+            "当前避让目标：%s · 留白约 %.1f 个汉字宽（偏移基于悬浮框水平中心）",
+            targetRowLabel,
             gapSnap / cfg.fontSizeSp.coerceAtLeast(16f)
         )
 
+        updateDualPresetSelection(cfg.textColor, cfg.secondaryTextColor)
         updateColorSwatchSelection(cfg.textColor)
+        updateSecondaryColorSwatchSelection(cfg.secondaryTextColor)
+        ctrl.btnPickPrimaryColor.text = "调色板 ${ColorPickerDialog.formatHex(cfg.textColor)}"
+        ctrl.btnPickSecondaryColor.text = "调色板 ${ColorPickerDialog.formatHex(cfg.secondaryTextColor)}"
 
         val gravBtnId = when (cfg.textGravity) {
             LyricsConfig.GRAVITY_LEFT -> R.id.btnGravityLeft
@@ -574,6 +726,7 @@ class MainActivity : AppCompatActivity() {
         ctrl.sliderStrokeWidth.value = snappedStroke
         ctrl.tvStrokeWidthValue.text = String.format(Locale.US, "%.1f dp", snappedStroke)
         updateStrokeColorSwatchSelection(cfg.strokeColor)
+        ctrl.btnPickStrokeColor.text = "调色板 ${ColorPickerDialog.formatHex(cfg.strokeColor)}"
 
         val themeBtnId = when (cfg.themeMode) {
             LyricsConfig.THEME_DARK -> R.id.btnThemeDark
@@ -593,15 +746,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updatePreviewDidixiaMetrics(cfg: LyricsConfig) {
-        val primary = binding.paneStatus.tvPreviewPrimary
+        val status = binding.paneStatus
+        val refWidth = maxOf(status.tvPreviewPrimary.width, status.tvPreviewHeader.width)
         val estOverlayW = (resources.displayMetrics.widthPixels * cfg.maxWidthPercent / 100f)
             .coerceAtLeast(dpToPx(260f))
-        val offsetRatio = if (primary.width > 0) {
-            (primary.width / estOverlayW).coerceIn(0.45f, 1.0f)
+        val offsetRatio = if (refWidth > 0) {
+            (refWidth / estOverlayW).coerceIn(0.45f, 1.0f)
         } else {
             0.65f
         }
-        primary.didixiaOffsetPx = dpToPx(cfg.didixiaOffsetDp) * offsetRatio
+        val offsetPx = dpToPx(cfg.didixiaOffsetDp) * offsetRatio
+        status.tvPreviewHeader.didixiaOffsetPx = offsetPx
+        status.tvPreviewPrimary.didixiaOffsetPx = offsetPx
     }
 
     private fun renderPreview(state: LyricDisplayState, cfg: LyricsConfig) {
@@ -626,16 +782,21 @@ class MainActivity : AppCompatActivity() {
         val lineSpacingPreviewPx = dpToPx(cfg.lineSpacingDp) * previewScale
         val primaryTopMarginPx = (dpToPx((cfg.lineSpacingDp * 0.5f).coerceAtLeast(2f)) * previewScale).roundToInt()
         val secondaryTopMarginPx = lineSpacingPreviewPx.roundToInt()
+        val previewGapPx = dpToPx(cfg.didixiaGapWidthDp) * previewScale
+        val headerVisible = cfg.showSongInfo
 
         status.tvPreviewHeader.apply {
-            visibility = if (cfg.showSongInfo) View.VISIBLE else View.GONE
+            visibility = if (headerVisible) View.VISIBLE else View.GONE
             this.gravity = gravity
             letterSpacing = cfg.letterSpacingEm * 0.5f
+            didixiaAvoidEnabled = cfg.didixiaAvoidEnabled && headerVisible
+            didixiaGapWidthPx = previewGapPx
+            showDidixiaGuide = headerVisible
             strokeEnabled = cfg.strokeEnabled
             strokeColor = cfg.strokeColor
             strokeWidthPx = baseStrokePx * 0.65f
             setTextSize(TypedValue.COMPLEX_UNIT_SP, (cfg.fontSizeSp * 0.45f).coerceIn(10f, 16f))
-            text = state.songHeader.ifBlank { "♪ 比亚迪车机自带音乐" }
+            text = state.songHeader.ifBlank { "♪ 比亚迪车机自带音乐 · 顶部歌名行" }
         }
 
         val targetPreviewText = state.primaryLine.ifBlank { "比亚迪车机平板悬浮歌词预览" }
@@ -649,10 +810,9 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = lp
                 }
             }
-            didixiaAvoidEnabled = cfg.didixiaAvoidEnabled
-            updatePreviewDidixiaMetrics(cfg)
-            didixiaGapWidthPx = dpToPx(cfg.didixiaGapWidthDp) * previewScale
-            showDidixiaGuide = true
+            didixiaAvoidEnabled = cfg.didixiaAvoidEnabled && !headerVisible
+            didixiaGapWidthPx = previewGapPx
+            showDidixiaGuide = !headerVisible
             strokeEnabled = cfg.strokeEnabled
             strokeColor = cfg.strokeColor
             strokeWidthPx = baseStrokePx
@@ -662,6 +822,8 @@ class MainActivity : AppCompatActivity() {
                 text = targetPreviewText
             }
         }
+
+        updatePreviewDidixiaMetrics(cfg)
 
         status.tvPreviewSecondary.apply {
             visibility = if (cfg.twoLineMode) View.VISIBLE else View.GONE
@@ -676,10 +838,7 @@ class MainActivity : AppCompatActivity() {
             strokeEnabled = cfg.strokeEnabled
             strokeColor = cfg.strokeColor
             strokeWidthPx = baseStrokePx * 0.80f
-            val r = Color.red(cfg.textColor)
-            val g = Color.green(cfg.textColor)
-            val b = Color.blue(cfg.textColor)
-            setTextColor(Color.argb(185, r, g, b))
+            setTextColor(cfg.secondaryTextColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, (cfg.fontSizeSp * previewScale * 0.70f).coerceIn(12f, 24f))
             text = state.secondaryLine.ifBlank { "下一句歌词预告 · 拖动可调整位置" }
         }
@@ -932,7 +1091,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine(lastCrash.trim())
                 appendLine()
             }
-            appendLine("=== 四通道媒体监听状态 (v2.2.1) ===")
+            appendLine("=== 四通道媒体监听状态 (v2.3.0) ===")
             appendLine("当前生效源：${ch.activeSourceLabel}")
             appendLine("① 比亚迪媒体中继(BydMediaChannel)：${ch.bydStatus}")
             appendLine("② 标准 MediaSession：${ch.sessionStatus}")

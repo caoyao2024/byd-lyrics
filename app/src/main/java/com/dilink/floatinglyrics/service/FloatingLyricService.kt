@@ -401,6 +401,7 @@ class FloatingLyricService : Service() {
         val lineSpacingPx = dpToPx(cfg.lineSpacingDp)
         val primaryTopMarginPx = dpToPx((cfg.lineSpacingDp * 0.5f).coerceAtLeast(2f)).roundToInt()
         val secondaryTopMarginPx = lineSpacingPx.roundToInt()
+        val headerVisible = cfg.showSongInfo && MediaRepository.displayState.value.songHeader.isNotBlank()
         val layoutSig = buildString {
             append(cfg.fontSizeSp).append('|')
             append(cfg.letterSpacingEm).append('|')
@@ -409,7 +410,8 @@ class FloatingLyricService : Service() {
             append(cfg.didixiaOffsetDp).append('|')
             append(cfg.didixiaGapWidthDp).append('|')
             append(cfg.maxWidthPercent).append('|')
-            append(cfg.textGravity)
+            append(cfg.textGravity).append('|')
+            append(headerVisible)
         }
 
         tvSongHeader?.apply {
@@ -430,10 +432,6 @@ class FloatingLyricService : Service() {
             }
             letterSpacing = cfg.letterSpacingEm
             extraLineSpacingPx = lineSpacingPx
-            didixiaAvoidEnabled = cfg.didixiaAvoidEnabled
-            didixiaOffsetPx = dpToPx(cfg.didixiaOffsetDp)
-            didixiaGapWidthPx = dpToPx(cfg.didixiaGapWidthDp)
-            showDidixiaGuide = false
             (this.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
                 if (lp.topMargin != primaryTopMarginPx) {
                     lp.topMargin = primaryTopMarginPx
@@ -447,6 +445,8 @@ class FloatingLyricService : Service() {
             strokeWidthPx = strokePx
         }
 
+        applyDidixiaToFirstVisibleRow(headerVisible, cfg)
+
         tvSecondaryLyric?.apply {
             this.gravity = gravity
             letterSpacing = cfg.letterSpacingEm
@@ -457,10 +457,7 @@ class FloatingLyricService : Service() {
                 }
             }
             setTextSize(TypedValue.COMPLEX_UNIT_SP, (cfg.fontSizeSp * 0.72f).coerceIn(13f, 34f))
-            val r = Color.red(cfg.textColor)
-            val g = Color.green(cfg.textColor)
-            val b = Color.blue(cfg.textColor)
-            setTextColor(Color.argb(190, r, g, b))
+            setTextColor(cfg.secondaryTextColor)
             strokeEnabled = cfg.strokeEnabled
             strokeColor = cfg.strokeColor
             strokeWidthPx = strokePx * 0.80f
@@ -500,6 +497,30 @@ class FloatingLyricService : Service() {
         runCatching { windowManager.updateViewLayout(view, params) }
     }
 
+    private fun applyDidixiaToFirstVisibleRow(headerVisible: Boolean, cfg: LyricsConfig) {
+        val offsetPx = dpToPx(cfg.didixiaOffsetDp)
+        val gapPx = dpToPx(cfg.didixiaGapWidthDp)
+        val avoidHeader = cfg.didixiaAvoidEnabled && headerVisible
+        val avoidPrimary = cfg.didixiaAvoidEnabled && !headerVisible
+
+        tvSongHeader?.apply {
+            didixiaAvoidEnabled = avoidHeader
+            didixiaOffsetPx = offsetPx
+            didixiaGapWidthPx = gapPx
+            showDidixiaGuide = false
+        }
+        tvPrimaryLyric?.apply {
+            val prevEnabled = didixiaAvoidEnabled
+            didixiaAvoidEnabled = avoidPrimary
+            didixiaOffsetPx = offsetPx
+            didixiaGapWidthPx = gapPx
+            showDidixiaGuide = false
+            if (prevEnabled != avoidPrimary) {
+                resetMinHeightLatch()
+            }
+        }
+    }
+
     private fun renderLyrics(state: LyricDisplayState, cfg: LyricsConfig) {
         val view = overlayView ?: return
 
@@ -508,13 +529,14 @@ class FloatingLyricService : Service() {
         view.visibility = if (shouldHide) View.GONE else View.VISIBLE
         if (shouldHide) return
 
+        val showHeader = cfg.showSongInfo && state.songHeader.isNotBlank()
         tvSongHeader?.apply {
-            val showHeader = cfg.showSongInfo && state.songHeader.isNotBlank()
             visibility = if (showHeader) View.VISIBLE else View.GONE
             if (showHeader && text.toString() != state.songHeader) {
                 text = state.songHeader
             }
         }
+        applyDidixiaToFirstVisibleRow(showHeader, cfg)
 
         tvPrimaryLyric?.apply {
             if (state.primaryLine != lastRenderedPrimary) {
