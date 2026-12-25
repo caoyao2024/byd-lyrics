@@ -42,6 +42,7 @@ data class LyricsConfig(
     val posXPort: Float = 0.50f,
     val posYPort: Float = 0.10f,
     val maxWidthPercent: Int = 74,
+    val overlayHeightDp: Int = 0,
     val overlayPaddingHDp: Float = 20f,
     val overlayPaddingVDp: Float = 12f,
     val lyricOffsetMs: Long = 0L,
@@ -80,6 +81,9 @@ data class LyricsConfig(
 
         const val MIN_HEADER_FONT_SP = 10f
         const val MAX_HEADER_FONT_SP = 28f
+
+        const val MIN_OVERLAY_HEIGHT_DP = 60
+        const val MAX_OVERLAY_HEIGHT_DP = 320
 
         const val MIN_OVERLAY_PADDING_H_DP = 0f
         const val MAX_OVERLAY_PADDING_H_DP = 48f
@@ -183,6 +187,7 @@ object LyricsPrefs {
     private const val KEY_POS_X_PORT = "pos_x_port"
     private const val KEY_POS_Y_PORT = "pos_y_port"
     private const val KEY_MAX_WIDTH = "max_width_percent"
+    private const val KEY_OVERLAY_HEIGHT_DP = "overlay_height_dp"
     private const val KEY_OVERLAY_PADDING_H_DP = "overlay_padding_h_dp"
     private const val KEY_OVERLAY_PADDING_V_DP = "overlay_padding_v_dp"
     private const val KEY_LYRIC_OFFSET = "lyric_offset_ms"
@@ -295,6 +300,9 @@ object LyricsPrefs {
             posXPort = prefs.getFloat(KEY_POS_X_PORT, 0.50f).coerceIn(0f, 1f),
             posYPort = prefs.getFloat(KEY_POS_Y_PORT, 0.10f).coerceIn(0f, 1f),
             maxWidthPercent = prefs.getInt(KEY_MAX_WIDTH, 74).coerceIn(45, 95),
+            overlayHeightDp = prefs.getInt(KEY_OVERLAY_HEIGHT_DP, 0).let { raw ->
+                if (raw <= 0) 0 else raw.coerceIn(LyricsConfig.MIN_OVERLAY_HEIGHT_DP, LyricsConfig.MAX_OVERLAY_HEIGHT_DP)
+            },
             overlayPaddingHDp = prefs.getFloat(KEY_OVERLAY_PADDING_H_DP, 20f)
                 .coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_H_DP, LyricsConfig.MAX_OVERLAY_PADDING_H_DP),
             overlayPaddingVDp = prefs.getFloat(KEY_OVERLAY_PADDING_V_DP, 12f)
@@ -317,6 +325,11 @@ object LyricsPrefs {
         _config.value = next
         if (::prefs.isInitialized) {
             val clampedLines = next.lyricLineCount.coerceIn(LyricsConfig.MIN_LYRIC_LINES, LyricsConfig.MAX_LYRIC_LINES)
+            val clampedHeight = if (next.overlayHeightDp <= 0) {
+                0
+            } else {
+                next.overlayHeightDp.coerceIn(LyricsConfig.MIN_OVERLAY_HEIGHT_DP, LyricsConfig.MAX_OVERLAY_HEIGHT_DP)
+            }
             prefs.edit()
                 .putBoolean(KEY_OVERLAY_ENABLED, next.overlayEnabled)
                 .putFloat(KEY_FONT_SIZE, next.fontSizeSp.coerceIn(LyricsConfig.MIN_FONT_SP, LyricsConfig.MAX_FONT_SP))
@@ -359,6 +372,7 @@ object LyricsPrefs {
                 .putFloat(KEY_POS_X_PORT, next.posXPort.coerceIn(0f, 1f))
                 .putFloat(KEY_POS_Y_PORT, next.posYPort.coerceIn(0f, 1f))
                 .putInt(KEY_MAX_WIDTH, next.maxWidthPercent.coerceIn(45, 95))
+                .putInt(KEY_OVERLAY_HEIGHT_DP, clampedHeight)
                 .putFloat(
                     KEY_OVERLAY_PADDING_H_DP,
                     next.overlayPaddingHDp.coerceIn(LyricsConfig.MIN_OVERLAY_PADDING_H_DP, LyricsConfig.MAX_OVERLAY_PADDING_H_DP)

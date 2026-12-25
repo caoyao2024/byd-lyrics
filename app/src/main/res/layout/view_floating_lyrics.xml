@@ -3,95 +3,104 @@
     android:id="@+id/floatingRoot"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingHorizontal="20dp"
-    android:paddingVertical="12dp">
+    android:orientation="vertical">
 
-    <!-- Optional song title & artist header -->
-    <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
-        android:id="@+id/tvSongHeader"
+    <!-- Fixed-height lyric pill container so quick action bars below never jump during lyric switches -->
+    <LinearLayout
+        android:id="@+id/lyricContentBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:gravity="center_horizontal"
-        android:maxLines="1"
-        android:paddingHorizontal="4dp"
-        android:paddingVertical="2dp"
-        android:textColor="#CCFFFFFF"
-        android:textSize="13sp"
-        android:textStyle="normal" />
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="12dp">
 
-    <!-- Primary active lyric line with customizable rounded outer stroke -->
-    <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
-        android:id="@+id/tvPrimaryLyric"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:ellipsize="end"
-        android:gravity="center_horizontal"
-        android:maxLines="2"
-        android:paddingHorizontal="6dp"
-        android:paddingVertical="3dp"
-        android:textColor="#FFFFFF"
-        android:textSize="28sp"
-        android:textStyle="bold" />
+        <!-- Optional song title & artist header -->
+        <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+            android:id="@+id/tvSongHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="center_horizontal"
+            android:maxLines="1"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="2dp"
+            android:textColor="#CCFFFFFF"
+            android:textSize="13sp"
+            android:textStyle="normal" />
 
-    <!-- Upcoming lyric lines (2nd to 5th row in multi-line mode) -->
-    <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
-        android:id="@+id/tvSecondaryLyric"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:gravity="center_horizontal"
-        android:maxLines="1"
-        android:paddingHorizontal="4dp"
-        android:paddingVertical="2dp"
-        android:textColor="#FFBAE6FD"
-        android:textSize="19sp"
-        android:visibility="gone" />
+        <!-- Primary active lyric line with customizable rounded outer stroke -->
+        <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+            android:id="@+id/tvPrimaryLyric"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:gravity="center_horizontal"
+            android:maxLines="2"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="3dp"
+            android:textColor="#FFFFFF"
+            android:textSize="28sp"
+            android:textStyle="bold" />
 
-    <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
-        android:id="@+id/tvSecondaryLyric2"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:gravity="center_horizontal"
-        android:maxLines="1"
-        android:paddingHorizontal="4dp"
-        android:paddingVertical="2dp"
-        android:textColor="#D9BAE6FD"
-        android:textSize="18sp"
-        android:visibility="gone" />
+        <!-- Upcoming lyric lines (2nd to 5th row in multi-line mode) -->
+        <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+            android:id="@+id/tvSecondaryLyric"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:gravity="center_horizontal"
+            android:maxLines="1"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="2dp"
+            android:textColor="#FFBAE6FD"
+            android:textSize="19sp"
+            android:visibility="gone" />
 
-    <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
-        android:id="@+id/tvSecondaryLyric3"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:gravity="center_horizontal"
-        android:maxLines="1"
-        android:paddingHorizontal="4dp"
-        android:paddingVertical="2dp"
-        android:textColor="#B3BAE6FD"
-        android:textSize="17sp"
-        android:visibility="gone" />
+        <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+            android:id="@+id/tvSecondaryLyric2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:gravity="center_horizontal"
+            android:maxLines="1"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="2dp"
+            android:textColor="#D9BAE6FD"
+            android:textSize="18sp"
+            android:visibility="gone" />
 
-    <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
-        android:id="@+id/tvSecondaryLyric4"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:gravity="center_horizontal"
-        android:maxLines="1"
-        android:paddingHorizontal="4dp"
-        android:paddingVertical="2dp"
-        android:textColor="#8CBAE6FD"
-        android:textSize="16sp"
-        android:visibility="gone" />
+        <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+            android:id="@+id/tvSecondaryLyric3"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:gravity="center_horizontal"
+            android:maxLines="1"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="2dp"
+            android:textColor="#B3BAE6FD"
+            android:textSize="17sp"
+            android:visibility="gone" />
+
+        <com.dilink.floatinglyrics.ui.view.StrokedLyricTextView
+            android:id="@+id/tvSecondaryLyric4"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:gravity="center_horizontal"
+            android:maxLines="1"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="2dp"
+            android:textColor="#8CBAE6FD"
+            android:textSize="16sp"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <!-- Quick floating action bar (shown on tap when unlocked, auto-hides in 3.5s) -->
     <LinearLayout
@@ -99,7 +108,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:background="@drawable/bg_quick_toolbar"
         android:gravity="center_vertical"
         android:orientation="horizontal"

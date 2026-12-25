@@ -28,6 +28,7 @@ class BydV2ArchitectureTest {
         assertEquals(2, cfg.lyricLineCount)
         assertEquals(LyricsConfig.EFFECT_SLIDE_UP, cfg.lyricTransitionEffect)
         assertEquals(20.0f, cfg.secondaryFontSizeSp, 0.001f)
+        assertEquals(0, cfg.overlayHeightDp)
         assertEquals(20.0f, cfg.overlayPaddingHDp, 0.001f)
         assertEquals(12.0f, cfg.overlayPaddingVDp, 0.001f)
         assertEquals(0.0f, cfg.letterSpacingEm, 0.001f)

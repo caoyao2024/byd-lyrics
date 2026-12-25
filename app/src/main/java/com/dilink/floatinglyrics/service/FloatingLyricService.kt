@@ -68,6 +68,7 @@ class FloatingLyricService : Service() {
     private var layoutParams: WindowManager.LayoutParams? = null
 
     private var rootContainer: LinearLayout? = null
+    private var lyricContentBox: LinearLayout? = null
     private var tvSongHeader: StrokedLyricTextView? = null
     private var tvPrimaryLyric: StrokedLyricTextView? = null
     private var secondaryLyricViews: List<StrokedLyricTextView> = emptyList()
@@ -80,7 +81,16 @@ class FloatingLyricService : Service() {
     private var isPanoHidden = false
     private var lastRenderedPrimary = ""
     private val lastRenderedUpcoming = Array(4) { "" }
-    private var lastPrimaryLayoutSignature = ""
+    private var lastOverlayBgAlpha = -1
+    private var lastOverlayNightMode = -1
+    private var lastPositionKey = ""
+    private var lastWindowParamsKey = ""
+    private var lastNotifLocked: Boolean? = null
+    private var lastNotifFontSp: Int = -1
+
+    private val updateNotifRunnable = Runnable {
+        updateNotification()
+    }
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -240,6 +250,7 @@ class FloatingLyricService : Service() {
 
         val view = LayoutInflater.from(this).inflate(R.layout.view_floating_lyrics, null)
         rootContainer = view.findViewById(R.id.floatingRoot)
+        lyricContentBox = view.findViewById(R.id.lyricContentBox)
         tvSongHeader = view.findViewById(R.id.tvSongHeader)
         tvPrimaryLyric = view.findViewById(R.id.tvPrimaryLyric)
         secondaryLyricViews = listOf(
@@ -363,9 +374,10 @@ class FloatingLyricService : Service() {
                     if (moved) {
                         val (sw, sh) = getScreenSize()
                         val viewW = v.width.coerceAtLeast(params.width)
-                        val viewH = v.height.coerceAtLeast(dpToPx(64f).roundToInt())
+                        val boxH = (lyricContentBox?.height?.takeIf { it > 0 } ?: v.height)
+                            .coerceAtLeast(dpToPx(64f).roundToInt())
                         val maxX = (sw - viewW).coerceAtLeast(0)
-                        val maxY = (sh - viewH - dpToPx(24f).roundToInt()).coerceAtLeast(0)
+                        val maxY = (sh - boxH - dpToPx(24f).roundToInt()).coerceAtLeast(0)
                         params.x = (initialWinX + dx.roundToInt()).coerceIn(0, maxX)
                         params.y = (initialWinY + dy.roundToInt()).coerceIn(dpToPx(8f).roundToInt(), maxY)
                         runCatching { windowManager.updateViewLayout(v, params) }
@@ -375,7 +387,8 @@ class FloatingLyricService : Service() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     isDragging = false
                     if (moved) {
-                        saveNormalizedPosition(params.x, params.y, v.width.coerceAtLeast(params.width), v.height)
+                        val boxH = lyricContentBox?.height?.takeIf { it > 0 } ?: v.height
+                        saveNormalizedPosition(params.x, params.y, v.width.coerceAtLeast(params.width), boxH)
                     } else {
                         toggleQuickBar()
                     }
@@ -409,6 +422,7 @@ class FloatingLyricService : Service() {
         overlayView = null
         layoutParams = null
         rootContainer = null
+        lyricContentBox = null
         tvSongHeader = null
         tvPrimaryLyric = null
         secondaryLyricViews = emptyList()
@@ -417,6 +431,10 @@ class FloatingLyricService : Service() {
         tvQuickDidixiaOffset = null
         lastRenderedPrimary = ""
         lastRenderedUpcoming.fill("")
+        lastOverlayBgAlpha = -1
+        lastOverlayNightMode = -1
+        lastPositionKey = ""
+        lastWindowParamsKey = ""
     }
 
     private fun observeState() {
@@ -424,7 +442,7 @@ class FloatingLyricService : Service() {
             LyricsPrefs.config.collectLatest { cfg ->
                 applyConfigToOverlay(cfg, reposition = !isDragging)
                 renderLyrics(MediaRepository.displayState.value, cfg)
-                updateNotification()
+                scheduleNotificationUpdateIfNeeded(cfg)
             }
         }
         serviceScope.launch {
@@ -432,6 +450,50 @@ class FloatingLyricService : Service() {
                 renderLyrics(state, LyricsPrefs.config.value)
             }
         }
+    }
+
+    private fun scheduleNotificationUpdateIfNeeded(cfg: LyricsConfig) {
+        val fontInt = cfg.fontSizeSp.roundToInt()
+        if (lastNotifLocked == cfg.locked && lastNotifFontSp == fontInt) return
+        lastNotifLocked = cfg.locked
+        lastNotifFontSp = fontInt
+        mainHandler.removeCallbacks(updateNotifRunnable)
+        mainHandler.postDelayed(updateNotifRunnable, 350L)
+    }
+
+    private fun computeFixedLyricBoxHeightPx(cfg: LyricsConfig): Int {
+        if (cfg.overlayHeightDp > 0) {
+            return dpToPx(cfg.overlayHeightDp.toFloat()).roundToInt()
+                .coerceAtLeast(dpToPx(LyricsConfig.MIN_OVERLAY_HEIGHT_DP.toFloat()).roundToInt())
+        }
+        val padVPx = dpToPx(cfg.overlayPaddingVDp).roundToInt()
+        val lineSpacingPx = dpToPx(cfg.lineSpacingDp)
+        val primaryTopMarginPx = dpToPx((cfg.lineSpacingDp * 0.5f).coerceAtLeast(2f)).roundToInt()
+        val secondaryTopMarginPx = lineSpacingPx.roundToInt()
+
+        var totalPx = padVPx * 2
+        if (cfg.showSongInfo) {
+            val headerLinePx = spToPx(cfg.headerFontSizeSp) * 1.32f
+            totalPx += (headerLinePx + dpToPx(4f)).roundToInt()
+        }
+
+        // Reserve deterministic 2-line height for primary lyric so 1-line <-> 2-line switches never jump
+        val primaryLinePx = spToPx(cfg.fontSizeSp) * 1.28f
+        val primaryBlockPx = (primaryLinePx * 2f + lineSpacingPx + dpToPx(6f)).roundToInt()
+        totalPx += primaryTopMarginPx + primaryBlockPx
+
+        val baseSecSp = cfg.secondaryFontSizeSp.coerceIn(
+            LyricsConfig.MIN_SECONDARY_FONT_SP,
+            LyricsConfig.MAX_SECONDARY_FONT_SP
+        )
+        val sizeSteps = floatArrayOf(1.00f, 0.94f, 0.88f, 0.84f)
+        val upcomingCount = (cfg.lyricLineCount - 1).coerceIn(0, secondaryLyricViews.size)
+        for (idx in 0 until upcomingCount) {
+            val rowSp = (baseSecSp * sizeSteps[idx]).coerceIn(10f, 44f)
+            val rowPx = (spToPx(rowSp) * 1.32f + dpToPx(4f)).roundToInt()
+            totalPx += secondaryTopMarginPx + rowPx
+        }
+        return totalPx.coerceAtLeast(dpToPx(56f).roundToInt())
     }
 
     private fun applyConfigToOverlay(cfg: LyricsConfig, reposition: Boolean) {
@@ -461,7 +523,17 @@ class FloatingLyricService : Service() {
 
         val padHPx = dpToPx(cfg.overlayPaddingHDp).roundToInt()
         val padVPx = dpToPx(cfg.overlayPaddingVDp).roundToInt()
-        rootContainer?.setPadding(padHPx, padVPx, padHPx, padVPx)
+        val fixedBoxH = computeFixedLyricBoxHeightPx(cfg)
+        lyricContentBox?.let { box ->
+            if (box.paddingLeft != padHPx || box.paddingTop != padVPx) {
+                box.setPadding(padHPx, padVPx, padHPx, padVPx)
+            }
+            val lp = box.layoutParams
+            if (lp != null && lp.height != fixedBoxH) {
+                lp.height = fixedBoxH
+                box.layoutParams = lp
+            }
+        }
 
         val gravity = when (cfg.textGravity) {
             LyricsConfig.GRAVITY_LEFT -> Gravity.START
@@ -474,19 +546,6 @@ class FloatingLyricService : Service() {
         val primaryTopMarginPx = dpToPx((cfg.lineSpacingDp * 0.5f).coerceAtLeast(2f)).roundToInt()
         val secondaryTopMarginPx = lineSpacingPx.roundToInt()
         val headerVisible = cfg.showSongInfo && MediaRepository.displayState.value.songHeader.isNotBlank()
-        val layoutSig = buildString {
-            append(cfg.fontSizeSp).append('|')
-            append(cfg.letterSpacingEm).append('|')
-            append(cfg.lineSpacingDp).append('|')
-            append(cfg.didixiaAvoidEnabled).append('|')
-            append(cfg.didixiaOffsetDp).append('|')
-            append(cfg.didixiaGapWidthDp).append('|')
-            append(cfg.maxWidthPercent).append('|')
-            append(cfg.overlayPaddingHDp).append('|')
-            append(cfg.overlayPaddingVDp).append('|')
-            append(cfg.textGravity).append('|')
-            append(headerVisible)
-        }
 
         tvSongHeader?.apply {
             this.gravity = gravity
@@ -499,12 +558,16 @@ class FloatingLyricService : Service() {
             strokeWidthPx = strokePx * 0.65f
         }
 
+        val primaryMinH = if (cfg.overlayHeightDp == 0) {
+            (spToPx(cfg.fontSizeSp) * 1.28f * 2f + lineSpacingPx + dpToPx(6f)).roundToInt()
+        } else {
+            0
+        }
         tvPrimaryLyric?.apply {
-            this.gravity = gravity
-            preserveMinHeight = true
-            if (lastPrimaryLayoutSignature != layoutSig) {
-                lastPrimaryLayoutSignature = layoutSig
-                resetMinHeightLatch()
+            this.gravity = gravity or Gravity.CENTER_VERTICAL
+            preserveMinHeight = false
+            if (minHeight != primaryMinH) {
+                minHeight = primaryMinH
             }
             letterSpacing = cfg.letterSpacingEm
             extraLineSpacingPx = lineSpacingPx
@@ -551,38 +614,47 @@ class FloatingLyricService : Service() {
             tv.strokeWidthPx = strokePx * 0.80f
         }
 
-        rootContainer?.background = if (cfg.bgAlphaPercent <= 0) {
-            null
-        } else {
-            val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-            val baseBg = if (isNight) Color.rgb(10, 16, 28) else Color.rgb(16, 24, 38)
-            val alpha = (cfg.bgAlphaPercent * 255 / 100f).roundToInt().coerceIn(0, 230)
-            GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpToPx(22f)
-                setColor(Color.argb(alpha, Color.red(baseBg), Color.green(baseBg), Color.blue(baseBg)))
-                setStroke(
-                    dpToPx(1f).roundToInt().coerceAtLeast(1),
-                    Color.argb((alpha * 0.35f).roundToInt(), 255, 255, 255)
-                )
+        val nightMask = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        if (lastOverlayBgAlpha != cfg.bgAlphaPercent || lastOverlayNightMode != nightMask) {
+            lastOverlayBgAlpha = cfg.bgAlphaPercent
+            lastOverlayNightMode = nightMask
+            lyricContentBox?.background = if (cfg.bgAlphaPercent <= 0) {
+                null
+            } else {
+                val isNight = nightMask == Configuration.UI_MODE_NIGHT_YES
+                val baseBg = if (isNight) Color.rgb(10, 16, 28) else Color.rgb(16, 24, 38)
+                val alpha = (cfg.bgAlphaPercent * 255 / 100f).roundToInt().coerceIn(0, 230)
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dpToPx(22f)
+                    setColor(Color.argb(alpha, Color.red(baseBg), Color.green(baseBg), Color.blue(baseBg)))
+                    setStroke(
+                        dpToPx(1f).roundToInt().coerceAtLeast(1),
+                        Color.argb((alpha * 0.35f).roundToInt(), 255, 255, 255)
+                    )
+                }
             }
         }
 
-        if (reposition) {
-            val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val normX = if (isLand) cfg.posXLand else cfg.posXPort
-            val normY = if (isLand) cfg.posYLand else cfg.posYPort
-
-            val estHeight = view.height.takeIf { it > 0 } ?: dpToPx(88f).roundToInt()
+        val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val normX = if (isLand) cfg.posXLand else cfg.posXPort
+        val normY = if (isLand) cfg.posYLand else cfg.posYPort
+        val posKey = "$isLand|$normX|$normY|$targetWidth|$screenW|$screenH"
+        if (reposition && posKey != lastPositionKey) {
+            lastPositionKey = posKey
             val maxX = (screenW - targetWidth).coerceAtLeast(0)
             val minY = dpToPx(8f).roundToInt()
-            val maxY = (screenH - estHeight - dpToPx(24f).roundToInt()).coerceAtLeast(minY)
+            val maxY = (screenH - fixedBoxH - dpToPx(24f).roundToInt()).coerceAtLeast(minY)
 
             params.x = (normX * maxX).roundToInt().coerceIn(0, maxX)
             params.y = (minY + normY * (maxY - minY)).roundToInt().coerceIn(minY, maxY)
         }
 
-        runCatching { windowManager.updateViewLayout(view, params) }
+        val winKey = "${params.width}|${params.height}|${params.x}|${params.y}|${params.flags}"
+        if (winKey != lastWindowParamsKey) {
+            lastWindowParamsKey = winKey
+            runCatching { windowManager.updateViewLayout(view, params) }
+        }
     }
 
     private fun applyDidixiaToFirstVisibleRow(headerVisible: Boolean, cfg: LyricsConfig) {
@@ -598,14 +670,10 @@ class FloatingLyricService : Service() {
             showDidixiaGuide = false
         }
         tvPrimaryLyric?.apply {
-            val prevEnabled = didixiaAvoidEnabled
             didixiaAvoidEnabled = avoidPrimary
             didixiaOffsetPx = offsetPx
             didixiaGapWidthPx = gapPx
             showDidixiaGuide = false
-            if (prevEnabled != avoidPrimary) {
-                resetMinHeightLatch()
-            }
         }
     }
 
@@ -619,7 +687,12 @@ class FloatingLyricService : Service() {
 
         val showHeader = cfg.showSongInfo && state.songHeader.isNotBlank()
         tvSongHeader?.apply {
-            visibility = if (showHeader) View.VISIBLE else View.GONE
+            val targetVis = when {
+                !cfg.showSongInfo -> View.GONE
+                showHeader -> View.VISIBLE
+                else -> View.INVISIBLE
+            }
+            if (visibility != targetVis) visibility = targetVis
             if (showHeader && text.toString() != state.songHeader) {
                 text = state.songHeader
             }
@@ -649,22 +722,29 @@ class FloatingLyricService : Service() {
         }
 
         secondaryLyricViews.forEachIndexed { idx, tv ->
-            val lineText = if (idx < maxUpcoming) upcoming.getOrNull(idx).orEmpty() else ""
-            if (lineText.isBlank()) {
+            if (idx >= maxUpcoming) {
                 LyricTransitionAnimator.cancel(tv)
                 if (tv.visibility != View.GONE) tv.visibility = View.GONE
                 lastRenderedUpcoming[idx] = ""
             } else {
-                if (tv.visibility != View.VISIBLE) tv.visibility = View.VISIBLE
-                if (lineText != lastRenderedUpcoming[idx]) {
-                    val hadPrev = lastRenderedUpcoming[idx].isNotEmpty()
-                    lastRenderedUpcoming[idx] = lineText
-                    LyricTransitionAnimator.applyUpcomingTransition(
-                        view = tv,
-                        newText = lineText,
-                        effect = cfg.lyricTransitionEffect,
-                        hadPrevious = hadPrev
-                    )
+                val lineText = upcoming.getOrNull(idx).orEmpty()
+                if (lineText.isBlank()) {
+                    LyricTransitionAnimator.cancel(tv)
+                    if (tv.visibility != View.INVISIBLE) tv.visibility = View.INVISIBLE
+                    if (tv.text.isNotEmpty()) tv.text = ""
+                    lastRenderedUpcoming[idx] = ""
+                } else {
+                    if (tv.visibility != View.VISIBLE) tv.visibility = View.VISIBLE
+                    if (lineText != lastRenderedUpcoming[idx]) {
+                        val hadPrev = lastRenderedUpcoming[idx].isNotEmpty()
+                        lastRenderedUpcoming[idx] = lineText
+                        LyricTransitionAnimator.applyUpcomingTransition(
+                            view = tv,
+                            newText = lineText,
+                            effect = cfg.lyricTransitionEffect,
+                            hadPrevious = hadPrev
+                        )
+                    }
                 }
             }
         }
@@ -674,13 +754,14 @@ class FloatingLyricService : Service() {
         val (screenW, screenH) = getScreenSize()
         val maxX = (screenW - viewW).coerceAtLeast(1)
         val minY = dpToPx(8f).roundToInt()
-        val estH = viewH.takeIf { it > 0 } ?: dpToPx(88f).roundToInt()
+        val estH = viewH.takeIf { it > 0 } ?: computeFixedLyricBoxHeightPx(LyricsPrefs.config.value)
         val maxY = (screenH - estH - dpToPx(24f).roundToInt()).coerceAtLeast(minY + 1)
 
         val normX = (x.toFloat() / maxX.toFloat()).coerceIn(0f, 1f)
         val normY = ((y - minY).toFloat() / (maxY - minY).toFloat()).coerceIn(0f, 1f)
         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+        lastPositionKey = "$isLand|$normX|$normY|$viewW|$screenW|$screenH"
         LyricsPrefs.update { cfg ->
             if (isLand) cfg.copy(posXLand = normX, posYLand = normY)
             else cfg.copy(posXPort = normX, posYPort = normY)
@@ -730,6 +811,9 @@ class FloatingLyricService : Service() {
 
     private fun dpToPx(dp: Float): Float =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, resources.displayMetrics)
+
+    private fun spToPx(sp: Float): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
 
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

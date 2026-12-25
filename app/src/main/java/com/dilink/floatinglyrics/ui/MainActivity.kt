@@ -539,6 +539,13 @@ class MainActivity : AppCompatActivity() {
                 LyricsPrefs.update { it.copy(maxWidthPercent = value.roundToInt()) }
             }
         }
+        ctrl.sliderOverlayHeight.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                val snapped = value.roundToInt()
+                val heightDp = if (snapped < LyricsConfig.MIN_OVERLAY_HEIGHT_DP) 0 else snapped
+                LyricsPrefs.update { it.copy(overlayHeightDp = heightDp) }
+            }
+        }
 
         // Lock position switch
         ctrl.switchLockPosition.setOnCheckedChangeListener { _, isChecked ->
@@ -804,6 +811,15 @@ class MainActivity : AppCompatActivity() {
 
         ctrl.sliderWidth.value = cfg.maxWidthPercent.toFloat().coerceIn(45f, 95f)
         ctrl.tvWidthValue.text = "${cfg.maxWidthPercent}%"
+
+        val heightSliderVal = if (cfg.overlayHeightDp <= 0) {
+            50
+        } else {
+            ((cfg.overlayHeightDp / 10f).roundToInt() * 10)
+                .coerceIn(LyricsConfig.MIN_OVERLAY_HEIGHT_DP, LyricsConfig.MAX_OVERLAY_HEIGHT_DP)
+        }
+        ctrl.sliderOverlayHeight.value = heightSliderVal.toFloat()
+        ctrl.tvOverlayHeightValue.text = if (cfg.overlayHeightDp <= 0) "自动固定" else "${heightSliderVal} dp"
 
         ctrl.switchLockPosition.isChecked = cfg.locked
 
@@ -1302,7 +1318,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine(lastCrash.trim())
                 appendLine()
             }
-            appendLine("=== 四通道媒体监听状态 (v2.6.0) ===")
+            appendLine("=== 四通道媒体监听状态 (v2.6.1) ===")
             appendLine("当前生效源：${ch.activeSourceLabel}")
             appendLine("① 比亚迪媒体中继(BydMediaChannel)：${ch.bydStatus}")
             appendLine("② 标准 MediaSession：${ch.sessionStatus}")
@@ -1310,10 +1326,11 @@ class MainActivity : AppCompatActivity() {
             appendLine("④ 传统/车机音乐广播：${ch.broadcastStatus}")
             appendLine()
             appendLine("=== 排版与避让配置 ===")
+            val heightLabel = if (cfg.overlayHeightDp <= 0) "自动固定" else "${cfg.overlayHeightDp}dp"
             appendLine(
                 "行数=${cfg.lyricLineCount}行 | 特效=${LyricTransitionAnimator.effectLabel(cfg.lyricTransitionEffect)} | " +
                     "主字号=${cfg.fontSizeSp.roundToInt()}sp | 待播字号=${cfg.secondaryFontSizeSp.roundToInt()}sp | " +
-                    "内边距=${cfg.overlayPaddingHDp.roundToInt()}x${cfg.overlayPaddingVDp.roundToInt()}dp | " +
+                    "固定高度=$heightLabel | 内边距=${cfg.overlayPaddingHDp.roundToInt()}x${cfg.overlayPaddingVDp.roundToInt()}dp | " +
                     "字间距=${String.format(Locale.US, "%.2f", cfg.letterSpacingEm)}em | " +
                     "行间距=${cfg.lineSpacingDp.roundToInt()}dp | 迪迪虾避让=" +
                     if (cfg.didixiaAvoidEnabled) {

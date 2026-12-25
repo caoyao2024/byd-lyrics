@@ -478,7 +478,7 @@ object MediaRepository {
         init(context)
         channelsStarted = true
         bydChannel?.rescan()
-        sessionChannel?.refreshSessions()
+        sessionChannel?.refreshSessions(forceRebind = true)
         browserChannel?.rescan()
         broadcastChannel?.start()
         addLog("已手动触发四通道重新扫描与连接")
@@ -493,7 +493,7 @@ object MediaRepository {
         }
         if (_snapshot.value.isDemoMode) return
         bydChannel?.retryIfNeeded()
-        sessionChannel?.refreshSessions()
+        sessionChannel?.refreshSessions(forceRebind = false)
         if (_snapshot.value.sourceType == SRC_NONE || !_snapshot.value.isPlaying) {
             browserChannel?.retryDisconnected()
         }
@@ -508,7 +508,7 @@ object MediaRepository {
         _listenerConnected.value = connected
         addLog(if (connected) "通知监听服务已连接，已接管全车 MediaSession" else "通知监听服务已断开")
         if (connected) {
-            sessionChannel?.refreshSessions()
+            sessionChannel?.refreshSessions(forceRebind = true)
         }
         publishChannelStatus()
     }
@@ -587,10 +587,13 @@ object MediaRepository {
             null
         }
 
-        val safeUpdateElapsed = if (positionUpdateElapsedMs > 0L && positionUpdateElapsedMs <= now + 5_000L) {
-            positionUpdateElapsedMs
-        } else {
-            now
+        val isSameActiveTrack = resolvedTitle.isNotBlank() &&
+            "${resolvedTitle.trim()}|${resolvedArtist.trim()}" == currentTrackKey
+        val safeUpdateElapsed = when {
+            positionUpdateElapsedMs > 0L && positionUpdateElapsedMs <= now + 5_000L -> positionUpdateElapsedMs
+            isSameActiveTrack && isPlaying && current.isPlaying &&
+                positionMs == current.positionMs && current.positionUpdateElapsedMs > 0L -> current.positionUpdateElapsedMs
+            else -> now
         }
 
         if (btLive != null) {
@@ -884,7 +887,9 @@ object MediaRepository {
     }
 
     private fun needsLyrics(): Boolean {
-        return _snapshot.value.title.isNotBlank() &&
+        val snap = _snapshot.value
+        return !snap.isBluetoothLiveLyric &&
+            snap.title.isNotBlank() &&
             directParsedLyrics.isEmpty &&
             matchedParsedLyrics.isEmpty
     }

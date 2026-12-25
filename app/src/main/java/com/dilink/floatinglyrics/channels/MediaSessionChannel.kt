@@ -78,12 +78,15 @@ class MediaSessionChannel(
     }
 
     @Synchronized
-    fun refreshSessions() {
+    fun refreshSessions(forceRebind: Boolean = false) {
         if (!isNotificationAccessGranted(appContext)) {
             status = "未授予「通知使用权」（授权后可通吃所有车机音乐 App）"
             activeSessionsSummary = "未授予通知使用权"
             clearTracked()
             callback.onStatusChanged()
+            return
+        }
+        if (!forceRebind && listenerRegistered && tracked.isNotEmpty()) {
             return
         }
         try {
