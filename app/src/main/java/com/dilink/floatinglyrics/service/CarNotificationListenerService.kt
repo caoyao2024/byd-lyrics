@@ -38,14 +38,14 @@ class CarNotificationListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         if (sbn == null || sbn.packageName == packageName) return
-        inspectNotificationForLyrics(sbn)
+        runCatching { inspectNotificationForLyrics(sbn) }
     }
 
     private fun scanActiveNotifications() {
         runCatching {
             activeNotifications?.forEach { sbn ->
                 if (sbn.packageName != packageName) {
-                    inspectNotificationForLyrics(sbn)
+                    runCatching { inspectNotificationForLyrics(sbn) }
                 }
             }
         }
@@ -68,8 +68,12 @@ class CarNotificationListenerService : NotificationListenerService() {
         if (!hasMediaToken && !isMusicPkg) return
 
         val appLabel = MediaSessionChannel.resolveAppLabel(this, pkg)
-        val notifTitle = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        val notifText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val notifTitle = runCatching {
+            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        }.getOrDefault("")
+        val notifText = runCatching {
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        }.getOrDefault("")
         val ticker = notif.tickerText?.toString()?.trim().orEmpty()
 
         // 1. Standard Android / Car status-bar lyric protocol (Notification.tickerText)
@@ -86,7 +90,8 @@ class CarNotificationListenerService : NotificationListenerService() {
         }
 
         // 2. Notification extras with explicit lyric keys
-        for (key in extras.keySet()) {
+        val keys = runCatching { extras.keySet() }.getOrNull() ?: return
+        for (key in keys) {
             val lower = key.lowercase()
             if (lower.contains("lyric") || lower.contains("lrc")) {
                 val value = runCatching {
@@ -118,11 +123,13 @@ class CarNotificationListenerService : NotificationListenerService() {
 
     @Suppress("DEPRECATION")
     private fun extractMediaToken(extras: Bundle): MediaSession.Token? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
-        } else {
-            extras.getParcelable(Notification.EXTRA_MEDIA_SESSION)
-        }
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
+            } else {
+                extras.getParcelable(Notification.EXTRA_MEDIA_SESSION)
+            }
+        }.getOrNull()
     }
 
     companion object {

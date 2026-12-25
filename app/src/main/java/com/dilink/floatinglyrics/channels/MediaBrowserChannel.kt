@@ -280,40 +280,50 @@ class MediaBrowserChannel(
         val mc = MediaController(appContext, token)
         val cb = object : MediaController.Callback() {
             override fun onPlaybackStateChanged(state: PlaybackState?) {
-                updateStatusAndReport()
-                emitBestController()
+                runCatching {
+                    updateStatusAndReport()
+                    emitBestController()
+                }
             }
 
             override fun onMetadataChanged(metadata: MediaMetadata?) {
-                updateStatusAndReport()
-                emitBestController()
+                runCatching {
+                    updateStatusAndReport()
+                    emitBestController()
+                }
             }
 
             override fun onExtrasChanged(extras: Bundle?) {
-                updateStatusAndReport()
-                emitBestController()
+                runCatching {
+                    updateStatusAndReport()
+                    emitBestController()
+                }
             }
 
             override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) {
-                updateStatusAndReport()
-                emitBestController()
+                runCatching {
+                    updateStatusAndReport()
+                    emitBestController()
+                }
             }
 
             override fun onSessionEvent(event: String, extras: Bundle?) {
-                val keys = extras?.keySet()?.take(8)?.joinToString(",") ?: "-"
-                entry.lastEventSummary = "event=$event keys=[$keys]"
-                val lyric = MediaSessionChannel.pickLyricFromBundle(extras)
-                val title = extractStringFromBundle(extras, TITLE_KEYS)
-                val artist = extractStringFromBundle(extras, ARTIST_KEYS)
-                callback.onBrowserSessionEvent(
-                    sourcePkg = entry.component.packageName,
-                    appLabel = entry.appLabel,
-                    eventName = event,
-                    lyric = lyric,
-                    title = title,
-                    artist = artist
-                )
-                updateStatusAndReport()
+                runCatching {
+                    val keys = runCatching { extras?.keySet()?.take(8)?.joinToString(",") }.getOrNull() ?: "-"
+                    entry.lastEventSummary = "event=$event keys=[$keys]"
+                    val lyric = MediaSessionChannel.pickLyricFromBundle(extras)
+                    val title = extractStringFromBundle(extras, TITLE_KEYS)
+                    val artist = extractStringFromBundle(extras, ARTIST_KEYS)
+                    callback.onBrowserSessionEvent(
+                        sourcePkg = entry.component.packageName,
+                        appLabel = entry.appLabel,
+                        eventName = event,
+                        lyric = lyric,
+                        title = title,
+                        artist = artist
+                    )
+                    updateStatusAndReport()
+                }
             }
         }
         mc.registerCallback(cb, mainHandler)
@@ -343,97 +353,112 @@ class MediaBrowserChannel(
     }
 
     fun emitBestController() {
-        val active = entries.values
-            .filter { it.connected && it.controller != null }
-            .map { it to it.controller!! }
-        if (active.isEmpty()) return
+        runCatching {
+            val active = entries.values
+                .filter { it.connected && it.controller != null }
+                .map { it to it.controller!! }
+            if (active.isEmpty()) return@runCatching
 
-        val (bestEntry, best) = active.maxByOrNull { (entry, controller) ->
-            var score = scorePackage(entry.component.packageName)
-            when (controller.playbackState?.state) {
-                PlaybackState.STATE_PLAYING,
-                PlaybackState.STATE_FAST_FORWARDING,
-                PlaybackState.STATE_REWINDING -> score += 200
-                PlaybackState.STATE_BUFFERING -> score += 160
-                PlaybackState.STATE_PAUSED -> score += 40
+            val (bestEntry, best) = active.maxByOrNull { (entry, controller) ->
+                runCatching {
+                    var score = scorePackage(entry.component.packageName)
+                    when (controller.playbackState?.state) {
+                        PlaybackState.STATE_PLAYING,
+                        PlaybackState.STATE_FAST_FORWARDING,
+                        PlaybackState.STATE_REWINDING -> score += 200
+                        PlaybackState.STATE_BUFFERING -> score += 160
+                        PlaybackState.STATE_PAUSED -> score += 40
+                    }
+                    if (extractTitle(controller.metadata, controller.extras, controller.playbackState?.extras, controller.queue).isNotBlank()) {
+                        score += 20
+                    }
+                    score
+                }.getOrDefault(0)
+            } ?: return@runCatching
+
+            val meta = runCatching { best.metadata }.getOrNull()
+            val ps = runCatching { best.playbackState }.getOrNull()
+            val bestExtras = runCatching { best.extras }.getOrNull()
+            val psExtras = runCatching { ps?.extras }.getOrNull()
+            val queue = runCatching { best.queue }.getOrNull()
+            val pkg = bestEntry.component.packageName
+            val title = extractTitle(meta, bestExtras, psExtras, queue)
+            val artist = extractArtist(meta, bestExtras, psExtras, queue)
+            val album = runCatching { meta?.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty() }.getOrDefault("")
+            val duration = runCatching {
+                meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
+            }.getOrDefault(0L)
+            val lyrics = MediaSessionChannel.pickLyricFromMetadata(meta)
+                ?: MediaSessionChannel.pickLyricFromBundle(psExtras)
+                ?: MediaSessionChannel.pickLyricFromBundle(bestExtras)
+            val state = ps?.state ?: PlaybackState.STATE_NONE
+            val pos = ps?.position?.coerceAtLeast(0L) ?: 0L
+            val updatedAt = ps?.lastPositionUpdateTime?.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
+            val speed = ps?.playbackSpeed?.takeIf { it > 0f } ?: 1.0f
+
+            if (title.isNotBlank() || !lyrics.isNullOrBlank()) {
+                callback.onBrowserSessionUpdate(
+                    sourcePkg = pkg,
+                    appLabel = bestEntry.appLabel,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    durationMs = duration,
+                    state = state,
+                    positionMs = pos,
+                    updatedAtMs = updatedAt,
+                    speed = speed,
+                    embeddedLyrics = lyrics
+                )
             }
-            if (extractTitle(controller.metadata, controller.extras, controller.playbackState?.extras, controller.queue).isNotBlank()) {
-                score += 20
-            }
-            score
-        } ?: return
-
-        val meta = best.metadata
-        val ps = best.playbackState
-        val pkg = bestEntry.component.packageName
-        val title = extractTitle(meta, best.extras, ps?.extras, best.queue)
-        val artist = extractArtist(meta, best.extras, ps?.extras, best.queue)
-        val album = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty()
-        val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
-        val lyrics = MediaSessionChannel.pickLyricFromMetadata(meta)
-            ?: MediaSessionChannel.pickLyricFromBundle(ps?.extras)
-            ?: MediaSessionChannel.pickLyricFromBundle(best.extras)
-        val state = ps?.state ?: PlaybackState.STATE_NONE
-        val pos = ps?.position?.coerceAtLeast(0L) ?: 0L
-        val updatedAt = ps?.lastPositionUpdateTime?.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
-        val speed = ps?.playbackSpeed?.takeIf { it > 0f } ?: 1.0f
-
-        if (title.isNotBlank() || !lyrics.isNullOrBlank()) {
-            callback.onBrowserSessionUpdate(
-                sourcePkg = pkg,
-                appLabel = bestEntry.appLabel,
-                title = title,
-                artist = artist,
-                album = album,
-                durationMs = duration,
-                state = state,
-                positionMs = pos,
-                updatedAtMs = updatedAt,
-                speed = speed,
-                embeddedLyrics = lyrics
-            )
         }
     }
 
     private fun updateStatusAndReport() {
-        val connectedEntries = entries.values.filter { it.connected && it.controller != null }
-        connectedCount = connectedEntries.size
-        val names = connectedEntries.map { it.appLabel }.distinct()
-        connectedNames = names.joinToString("、")
+        runCatching {
+            val connectedEntries = entries.values.filter { it.connected && it.controller != null }
+            connectedCount = connectedEntries.size
+            val names = connectedEntries.map { it.appLabel }.distinct()
+            connectedNames = names.joinToString("、")
 
-        status = when {
-            connectedCount > 0 -> "已直连 $connectedCount/$discoveredCount 个音乐服务 ($connectedNames)"
-            discoveredCount > 0 -> "发现 $discoveredCount 个音乐服务（均拒绝直连或未运行）"
-            else -> "未发现支持 MediaBrowser 的音乐应用"
-        }
-
-        val lines = mutableListOf<String>()
-        for (entry in entries.values) {
-            val shortComp = "${entry.component.packageName}/${entry.component.className.substringAfterLast('.')}"
-            val ctrl = entry.controller
-            if (entry.connected && ctrl != null) {
-                val stateLabel = MediaSessionChannel.playbackStateLabel(ctrl.playbackState?.state)
-                val title = extractTitle(ctrl.metadata, ctrl.extras, ctrl.playbackState?.extras, ctrl.queue)
-                val posSec = (ctrl.playbackState?.position ?: 0L) / 1000L
-                val metaCount = ctrl.metadata?.keySet()?.size ?: 0
-                val extraKeys = ctrl.extras?.keySet()?.take(8)?.joinToString(",") ?: ""
-                val extraCount = ctrl.extras?.keySet()?.size ?: 0
-                lines.add(
-                    buildString {
-                        append("${entry.appLabel} ($shortComp) [${entry.statusText} · $stateLabel]")
-                        append("\n    歌名=${title.ifBlank { "(空)" }} | 进度=${posSec}s | meta=$metaCount | extras=$extraCount")
-                        if (extraKeys.isNotBlank()) append(" [$extraKeys]")
-                        if (entry.rootId.isNotBlank()) append(" | root=${entry.rootId}")
-                        if (entry.lastEventSummary.isNotBlank()) append("\n    事件: ${entry.lastEventSummary}")
-                    }
-                )
-            } else {
-                lines.add("${entry.appLabel} ($shortComp) [${entry.statusText}]")
+            status = when {
+                connectedCount > 0 -> "已直连 $connectedCount/$discoveredCount 个音乐服务 ($connectedNames)"
+                discoveredCount > 0 -> "发现 $discoveredCount 个音乐服务（均拒绝直连或未运行）"
+                else -> "未发现支持 MediaBrowser 的音乐应用"
             }
+
+            val lines = mutableListOf<String>()
+            for (entry in entries.values) {
+                val shortComp = "${entry.component.packageName}/${entry.component.className.substringAfterLast('.')}"
+                val ctrl = entry.controller
+                if (entry.connected && ctrl != null) {
+                    val ps = runCatching { ctrl.playbackState }.getOrNull()
+                    val meta = runCatching { ctrl.metadata }.getOrNull()
+                    val extras = runCatching { ctrl.extras }.getOrNull()
+                    val queue = runCatching { ctrl.queue }.getOrNull()
+                    val stateLabel = MediaSessionChannel.playbackStateLabel(ps?.state)
+                    val title = extractTitle(meta, extras, runCatching { ps?.extras }.getOrNull(), queue)
+                    val posSec = (ps?.position ?: 0L) / 1000L
+                    val metaCount = runCatching { meta?.keySet()?.size ?: 0 }.getOrDefault(0)
+                    val extraKeys = runCatching { extras?.keySet()?.take(8)?.joinToString(",") }.getOrNull().orEmpty()
+                    val extraCount = runCatching { extras?.keySet()?.size ?: 0 }.getOrDefault(0)
+                    lines.add(
+                        buildString {
+                            append("${entry.appLabel} ($shortComp) [${entry.statusText} · $stateLabel]")
+                            append("\n    歌名=${title.ifBlank { "(空)" }} | 进度=${posSec}s | meta=$metaCount | extras=$extraCount")
+                            if (extraKeys.isNotBlank()) append(" [$extraKeys]")
+                            if (entry.rootId.isNotBlank()) append(" | root=${entry.rootId}")
+                            if (entry.lastEventSummary.isNotBlank()) append("\n    事件: ${entry.lastEventSummary}")
+                        }
+                    )
+                } else {
+                    lines.add("${entry.appLabel} ($shortComp) [${entry.statusText}]")
+                }
+            }
+            lines.addAll(discoveredStaticLines)
+            detailedReport = if (lines.isEmpty()) "未扫描到可公开直连的 MediaBrowserService" else lines.joinToString("\n")
+            callback.onStatusChanged()
         }
-        lines.addAll(discoveredStaticLines)
-        detailedReport = if (lines.isEmpty()) "未扫描到可公开直连的 MediaBrowserService" else lines.joinToString("\n")
-        callback.onStatusChanged()
     }
 
     private fun scorePackage(pkg: String): Int {

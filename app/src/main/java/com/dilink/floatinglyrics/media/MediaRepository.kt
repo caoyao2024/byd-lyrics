@@ -13,6 +13,8 @@ import com.dilink.floatinglyrics.lyrics.LrcParser
 import com.dilink.floatinglyrics.lyrics.LyricCandidate
 import com.dilink.floatinglyrics.lyrics.LyricsFetcher
 import com.dilink.floatinglyrics.lyrics.ParsedLyrics
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -94,7 +96,10 @@ object MediaRepository {
     const val SRC_DEMO = 5
     const val BYD_EXTRAPOLATE_CAP_MS = 3_000L
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scopeErrorHandler = CoroutineExceptionHandler { _, throwable ->
+        addLog("协程异常已拦截: ${throwable.javaClass.simpleName}: ${throwable.message}")
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeErrorHandler)
     private val btLyricDetector = BluetoothAvrcpLyricDetector()
     private var appContext: Context? = null
     private var fetcher: LyricsFetcher? = null
@@ -944,21 +949,29 @@ object MediaRepository {
         val allowOnline = LyricsPrefs.config.value.onlineLyricsEnabled
         isFetchingLyrics = true
         fetchJob = scope.launch {
-            val found = currentFetcher.fetchCandidates(
-                rawTitle = snap.title,
-                rawArtist = snap.artist,
-                durationMs = snap.durationMs,
-                allowOnline = allowOnline,
-                onLog = { msg -> addLog(msg) }
-            )
-            isFetchingLyrics = false
-            if (_snapshot.value.trackKey != snap.trackKey) return@launch
-            candidates = found
-            candidateIndex = 0
-            matchedParsedLyrics = found.firstOrNull()?.let {
-                LrcParser.parse(it.rawLrc, it.source)
-            } ?: ParsedLyrics(emptyList())
-            refreshDisplayState()
+            try {
+                val found = currentFetcher.fetchCandidates(
+                    rawTitle = snap.title,
+                    rawArtist = snap.artist,
+                    durationMs = snap.durationMs,
+                    allowOnline = allowOnline,
+                    onLog = { msg -> addLog(msg) }
+                )
+                isFetchingLyrics = false
+                if (_snapshot.value.trackKey != snap.trackKey) return@launch
+                candidates = found
+                candidateIndex = 0
+                matchedParsedLyrics = found.firstOrNull()?.let {
+                    LrcParser.parse(it.rawLrc, it.source)
+                } ?: ParsedLyrics(emptyList())
+                refreshDisplayState()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                isFetchingLyrics = false
+                addLog("歌词匹配异常: ${t.javaClass.simpleName}: ${t.message}")
+                runCatching { refreshDisplayState() }
+            }
         }
     }
 

@@ -125,15 +125,15 @@ class MediaSessionChannel(
         for (mc in filtered) {
             val cb = object : MediaController.Callback() {
                 override fun onPlaybackStateChanged(state: PlaybackState?) {
-                    emitBestController()
+                    runCatching { emitBestController() }
                 }
 
                 override fun onMetadataChanged(metadata: MediaMetadata?) {
-                    emitBestController()
+                    runCatching { emitBestController() }
                 }
 
                 override fun onExtrasChanged(extras: Bundle?) {
-                    emitBestController()
+                    runCatching { emitBestController() }
                 }
             }
             runCatching {
@@ -141,11 +141,12 @@ class MediaSessionChannel(
                 tracked.add(mc to cb)
             }
             val pkg = mc.packageName.orEmpty()
-            val title = extractTitle(mc.metadata)
-            lines.add("${resolveAppLabel(appContext, pkg)} ($pkg) [${playbackStateLabel(mc.playbackState?.state)}] ${title.ifBlank { "-" }}")
+            val title = runCatching { extractTitle(mc.metadata) }.getOrDefault("")
+            val stateLabel = runCatching { playbackStateLabel(mc.playbackState?.state) }.getOrDefault("无状态")
+            lines.add("${resolveAppLabel(appContext, pkg)} ($pkg) [$stateLabel] ${title.ifBlank { "-" }}")
         }
         activeSessionsSummary = lines.joinToString("\n")
-        emitBestController()
+        runCatching { emitBestController() }
     }
 
     @Synchronized
@@ -158,40 +159,45 @@ class MediaSessionChannel(
 
     @Synchronized
     fun emitBestController() {
-        if (tracked.isEmpty()) return
-        val best = tracked.map { it.first }.maxByOrNull { scoreController(it) } ?: return
-        val meta = best.metadata
-        val ps = best.playbackState
-        val pkg = best.packageName.orEmpty()
-        val appLabel = resolveAppLabel(appContext, pkg)
-        val title = extractTitle(meta)
-        val artist = extractArtist(meta)
-        val album = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty()
-        val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
-        val lyrics = pickLyricFromMetadata(meta)
-            ?: pickLyricFromBundle(ps?.extras)
-            ?: pickLyricFromBundle(best.extras)
-        val state = ps?.state ?: PlaybackState.STATE_NONE
-        val pos = ps?.position?.coerceAtLeast(0L) ?: 0L
-        val updatedAt = ps?.lastPositionUpdateTime?.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
-        val speed = ps?.playbackSpeed?.takeIf { it > 0f } ?: 1.0f
+        runCatching {
+            if (tracked.isEmpty()) return@runCatching
+            val best = tracked.map { it.first }.maxByOrNull { runCatching { scoreController(it) }.getOrDefault(0) }
+                ?: return@runCatching
+            val meta = runCatching { best.metadata }.getOrNull()
+            val ps = runCatching { best.playbackState }.getOrNull()
+            val pkg = best.packageName.orEmpty()
+            val appLabel = resolveAppLabel(appContext, pkg)
+            val title = extractTitle(meta)
+            val artist = extractArtist(meta)
+            val album = runCatching { meta?.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty() }.getOrDefault("")
+            val duration = runCatching {
+                meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
+            }.getOrDefault(0L)
+            val lyrics = pickLyricFromMetadata(meta)
+                ?: pickLyricFromBundle(runCatching { ps?.extras }.getOrNull())
+                ?: pickLyricFromBundle(runCatching { best.extras }.getOrNull())
+            val state = ps?.state ?: PlaybackState.STATE_NONE
+            val pos = ps?.position?.coerceAtLeast(0L) ?: 0L
+            val updatedAt = ps?.lastPositionUpdateTime?.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
+            val speed = ps?.playbackSpeed?.takeIf { it > 0f } ?: 1.0f
 
-        status = "监听中：$appLabel ($pkg)"
-        callback.onStatusChanged()
-        if (title.isNotBlank() || !lyrics.isNullOrBlank()) {
-            callback.onSessionUpdate(
-                sourcePkg = pkg,
-                appLabel = appLabel,
-                title = title,
-                artist = artist,
-                album = album,
-                durationMs = duration,
-                state = state,
-                positionMs = pos,
-                updatedAtMs = updatedAt,
-                speed = speed,
-                embeddedLyrics = lyrics
-            )
+            status = "监听中：$appLabel ($pkg)"
+            callback.onStatusChanged()
+            if (title.isNotBlank() || !lyrics.isNullOrBlank()) {
+                callback.onSessionUpdate(
+                    sourcePkg = pkg,
+                    appLabel = appLabel,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    durationMs = duration,
+                    state = state,
+                    positionMs = pos,
+                    updatedAtMs = updatedAt,
+                    speed = speed,
+                    embeddedLyrics = lyrics
+                )
+            }
         }
     }
 

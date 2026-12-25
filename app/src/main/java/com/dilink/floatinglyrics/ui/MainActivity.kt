@@ -925,8 +925,14 @@ class MainActivity : AppCompatActivity() {
         val logs = MediaRepository.diagnosticLogs.value
         val cfg = LyricsPrefs.config.value
 
+        val lastCrash = com.dilink.floatinglyrics.util.CrashLogger.readLastCrash(this)
         val report = buildString {
-            appendLine("=== 四通道媒体监听状态 (v2.2.0) ===")
+            if (!lastCrash.isNullOrBlank()) {
+                appendLine("=== 上次异常崩溃记录 ===")
+                appendLine(lastCrash.trim())
+                appendLine()
+            }
+            appendLine("=== 四通道媒体监听状态 (v2.2.1) ===")
             appendLine("当前生效源：${ch.activeSourceLabel}")
             appendLine("① 比亚迪媒体中继(BydMediaChannel)：${ch.bydStatus}")
             appendLine("② 标准 MediaSession：${ch.sessionStatus}")

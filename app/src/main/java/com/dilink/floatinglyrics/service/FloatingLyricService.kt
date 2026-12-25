@@ -93,7 +93,7 @@ class FloatingLyricService : Service() {
 
     private val syncTickerRunnable = object : Runnable {
         override fun run() {
-            MediaRepository.refreshDisplayState()
+            runCatching { MediaRepository.refreshDisplayState() }
             val snap = MediaRepository.snapshot.value
             val delayMs = if (snap.isPlaying || snap.isDemoMode) 50L else 1000L
             mainHandler.postDelayed(this, delayMs)

@@ -45,46 +45,48 @@ class MediaBroadcastChannel(
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            val action = intent?.action ?: return
-            val extras = intent.extras ?: return
+            runCatching {
+                val action = intent?.action ?: return@runCatching
+                val extras = runCatching { intent.extras }.getOrNull() ?: return@runCatching
 
-            val title = firstString(
-                extras,
-                "track", "title", "song", "songName", "song_name", "music_name", "musicName", "media_title", "name"
-            )
-            val artist = firstString(
-                extras,
-                "artist", "singer", "singerName", "singer_name", "author", "artistName"
-            )
-            val lyric = firstString(
-                extras,
-                "lyric", "lrc", "current_lyric", "currentLyric", "lyrics", "lyric_text", "lyricText", "byd_lyric"
-            )
-            val duration = firstLong(extras, "duration", "totalTime", "total_time", "maxTime")
-            val pos = firstLong(extras, "position", "currentTime", "current_time", "progress", "curTime", "playTime")
-            val playing = parsePlaying(extras)
-
-            val songChanged = !title.isNullOrBlank() && title != lastTitle
-            if (!title.isNullOrBlank()) lastTitle = title
-            if (!artist.isNullOrBlank()) lastArtist = artist
-            if (duration != null && duration > 0L) lastDuration = duration
-            if (playing != null) lastPlaying = playing
-            else if (songChanged) lastPlaying = true
-
-            if (title != null || artist != null || lyric != null || playing != null || pos != null) {
-                val displayTrack = lastTitle ?: title ?: "广播更新"
-                status = "收到广播：$displayTrack"
-                callback.onStatusChanged()
-                callback.onBroadcastUpdate(
-                    title = title ?: lastTitle,
-                    artist = artist ?: lastArtist,
-                    lyric = lyric,
-                    durationMs = duration ?: lastDuration.takeIf { it > 0L },
-                    playing = playing ?: lastPlaying,
-                    positionMs = pos ?: if (songChanged) 0L else null,
-                    updatedAtMs = SystemClock.elapsedRealtime(),
-                    action = action
+                val title = firstString(
+                    extras,
+                    "track", "title", "song", "songName", "song_name", "music_name", "musicName", "media_title", "name"
                 )
+                val artist = firstString(
+                    extras,
+                    "artist", "singer", "singerName", "singer_name", "author", "artistName"
+                )
+                val lyric = firstString(
+                    extras,
+                    "lyric", "lrc", "current_lyric", "currentLyric", "lyrics", "lyric_text", "lyricText", "byd_lyric"
+                )
+                val duration = firstLong(extras, "duration", "totalTime", "total_time", "maxTime")
+                val pos = firstLong(extras, "position", "currentTime", "current_time", "progress", "curTime", "playTime")
+                val playing = parsePlaying(extras)
+
+                val songChanged = !title.isNullOrBlank() && title != lastTitle
+                if (!title.isNullOrBlank()) lastTitle = title
+                if (!artist.isNullOrBlank()) lastArtist = artist
+                if (duration != null && duration > 0L) lastDuration = duration
+                if (playing != null) lastPlaying = playing
+                else if (songChanged) lastPlaying = true
+
+                if (title != null || artist != null || lyric != null || playing != null || pos != null) {
+                    val displayTrack = lastTitle ?: title ?: "广播更新"
+                    status = "收到广播：$displayTrack"
+                    callback.onStatusChanged()
+                    callback.onBroadcastUpdate(
+                        title = title ?: lastTitle,
+                        artist = artist ?: lastArtist,
+                        lyric = lyric,
+                        durationMs = duration ?: lastDuration.takeIf { it > 0L },
+                        playing = playing ?: lastPlaying,
+                        positionMs = pos ?: if (songChanged) 0L else null,
+                        updatedAtMs = SystemClock.elapsedRealtime(),
+                        action = action
+                    )
+                }
             }
         }
     }
@@ -116,21 +118,23 @@ class MediaBroadcastChannel(
     }
 
     private fun parsePlaying(extras: Bundle): Boolean? {
-        for (k in listOf("playing", "isPlaying", "is_playing", "playstate", "play_state", "state", "status")) {
-            if (!extras.containsKey(k)) continue
-            @Suppress("DEPRECATION")
-            val value = extras.get(k)
-            when (value) {
-                is Boolean -> return value
-                is Int -> return value == 1 || value == 3
-                is String -> {
-                    val lower = value.lowercase()
-                    if (lower == "true" || lower == "playing" || lower == "1" || lower == "start") return true
-                    if (lower == "false" || lower == "paused" || lower == "stopped" || lower == "0") return false
+        return runCatching {
+            for (k in listOf("playing", "isPlaying", "is_playing", "playstate", "play_state", "state", "status")) {
+                if (!extras.containsKey(k)) continue
+                @Suppress("DEPRECATION")
+                val value = extras.get(k)
+                when (value) {
+                    is Boolean -> return@runCatching value
+                    is Int -> return@runCatching value == 1 || value == 3
+                    is String -> {
+                        val lower = value.lowercase()
+                        if (lower == "true" || lower == "playing" || lower == "1" || lower == "start") return@runCatching true
+                        if (lower == "false" || lower == "paused" || lower == "stopped" || lower == "0") return@runCatching false
+                    }
                 }
             }
-        }
-        return null
+            null
+        }.getOrNull()
     }
 
     private fun firstString(bundle: Bundle, vararg keys: String): String? {
@@ -144,19 +148,21 @@ class MediaBroadcastChannel(
     }
 
     private fun firstLong(bundle: Bundle, vararg keys: String): Long? {
-        for (k in keys) {
-            if (!bundle.containsKey(k)) continue
-            @Suppress("DEPRECATION")
-            val obj = bundle.get(k)
-            val parsed = when (obj) {
-                is Long -> obj
-                is Int -> obj.toLong()
-                is String -> obj.toLongOrNull()
-                else -> null
+        return runCatching {
+            for (k in keys) {
+                if (!bundle.containsKey(k)) continue
+                @Suppress("DEPRECATION")
+                val obj = bundle.get(k)
+                val parsed = when (obj) {
+                    is Long -> obj
+                    is Int -> obj.toLong()
+                    is String -> obj.toLongOrNull()
+                    else -> null
+                }
+                if (parsed != null && parsed >= 0L) return@runCatching parsed
             }
-            if (parsed != null && parsed >= 0L) return parsed
-        }
-        return null
+            null
+        }.getOrNull()
     }
 
     companion object {

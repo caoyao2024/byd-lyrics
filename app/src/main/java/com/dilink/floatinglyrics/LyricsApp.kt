@@ -5,10 +5,12 @@ import androidx.appcompat.app.AppCompatDelegate
 import com.dilink.floatinglyrics.data.LyricsConfig
 import com.dilink.floatinglyrics.data.LyricsPrefs
 import com.dilink.floatinglyrics.media.MediaRepository
+import com.dilink.floatinglyrics.util.CrashLogger
 
 class LyricsApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        CrashLogger.install(this)
         LyricsPrefs.init(this)
         MediaRepository.init(this)
         applyNightMode(LyricsPrefs.config.value.themeMode)
