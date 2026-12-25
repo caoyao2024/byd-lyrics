@@ -12,8 +12,9 @@ android {
         // Compatible across BYD DiLink 1.0 (Android 7.1) through DiLink 5.x / UI7 (Android 12-14+)
         minSdk = 24
         targetSdk = 34
-        versionCode = 18
-        versionName = "2.6.1"
+        versionCode = 19
+        versionName = "2.6.2"
+        resourceConfigurations += listOf("zh", "en")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -33,7 +34,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
