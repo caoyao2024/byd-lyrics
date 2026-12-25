@@ -422,14 +422,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        status.btnNextCandidate.setOnClickListener {
-            val st = MediaRepository.displayState.value
-            if (st.candidateCount > 1) {
-                MediaRepository.switchToNextCandidate()
-            } else {
-                MediaRepository.retryLyricLookup()
-                Toast.makeText(this, "已重新尝试匹配当前歌曲歌词", Toast.LENGTH_SHORT).show()
-            }
+        status.btnNextCandidate.setOnClickListener { anchor ->
+            showLyricSourceDropdown(anchor)
         }
 
         // Time offset nudge
@@ -972,6 +966,36 @@ class MainActivity : AppCompatActivity() {
         status.tvPreviewPrimary.didixiaOffsetPx = offsetPx
     }
 
+    private fun showLyricSourceDropdown(anchor: View) {
+        val popup = androidx.appcompat.widget.PopupMenu(this, anchor)
+        val options = MediaRepository.getAvailableSourceOptions()
+        options.forEachIndexed { idx, opt ->
+            val prefix = if (opt.active) "✓ " else "   "
+            popup.menu.add(0, idx, idx, "$prefix${opt.label}")
+        }
+        val rematchId = 1000
+        popup.menu.add(1, rematchId, options.size, "↻ 重新匹配在线 / 本地歌词")
+        popup.setOnMenuItemClickListener { item ->
+            if (item.itemId == rematchId) {
+                MediaRepository.retryLyricLookup()
+                Toast.makeText(this, "正在重新匹配当前歌曲歌词…", Toast.LENGTH_SHORT).show()
+                true
+            } else {
+                val chosen = options.getOrNull(item.itemId) ?: return@setOnMenuItemClickListener false
+                if (chosen.id == "embedded") {
+                    MediaRepository.selectEmbeddedLyrics()
+                } else if (chosen.id.startsWith("candidate:")) {
+                    val cIdx = chosen.id.removePrefix("candidate:").toIntOrNull()
+                    if (cIdx != null) {
+                        MediaRepository.selectCandidate(cIdx)
+                    }
+                }
+                true
+            }
+        }
+        popup.show()
+    }
+
     private fun renderPreview(state: LyricDisplayState, cfg: LyricsConfig) {
         val status = binding.paneStatus
         val ktvBadgeSuffix = if (cfg.karaokeEnabled && state.karaokeProgress >= 0f) {
@@ -980,16 +1004,7 @@ class MainActivity : AppCompatActivity() {
             ""
         }
         status.tvSourceBadge.text = "${state.sourceLabel}$ktvBadgeSuffix"
-
-        val candidateLabel = when {
-            state.candidateCount > 1 ->
-                "歌词源：${state.sourceLabel} (${state.candidateIndex + 1}/${state.candidateCount}) · 切换"
-            state.hasActiveTrack ->
-                "当前源：${state.sourceLabel} · 重新匹配"
-            else ->
-                "当前通道：${state.sourceLabel} · 重新匹配"
-        }
-        status.btnNextCandidate.text = candidateLabel
+        status.btnNextCandidate.text = "${state.sourceLabel} ▾"
 
         val gravity = when (cfg.textGravity) {
             LyricsConfig.GRAVITY_LEFT -> Gravity.START
@@ -1042,10 +1057,10 @@ class MainActivity : AppCompatActivity() {
             karaokeEnabled = cfg.karaokeEnabled
             karaokeHighlightColor = cfg.karaokeHighlightColor
             karaokeProgress = if (cfg.karaokeEnabled) {
-                if (state.karaokeProgress >= 0f) {
+                if (state.hasActiveTrack) {
                     state.karaokeProgress
                 } else {
-                    (android.os.SystemClock.elapsedRealtime() % 3_200L) / 3_200f
+                    (android.os.SystemClock.elapsedRealtime() % 3_600L) / 3_600f
                 }
             } else {
                 -1f
@@ -1363,7 +1378,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine(lastCrash.trim())
                 appendLine()
             }
-            appendLine("=== 四通道媒体监听状态 (v2.7.1) ===")
+            appendLine("=== 四通道媒体监听状态 (v2.7.2) ===")
             appendLine("当前生效源：${ch.activeSourceLabel}")
             appendLine("① 比亚迪媒体中继(BydMediaChannel)：${ch.bydStatus}")
             appendLine("② 标准 MediaSession：${ch.sessionStatus}")

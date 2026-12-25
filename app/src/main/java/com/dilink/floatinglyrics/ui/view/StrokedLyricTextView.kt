@@ -413,8 +413,8 @@ class StrokedLyricTextView @JvmOverloads constructor(
                             if (lineW <= 0f) continue
                             val clipW = (targetW - consumedW).coerceIn(0f, lineW)
                             val lineLeft = paddingLeft + textLayout.getLineLeft(i)
-                            val lineTop = extendedPaddingTop + vOffset + textLayout.getLineTop(i)
-                            val lineBottom = extendedPaddingTop + vOffset + textLayout.getLineBottom(i)
+                            val lineTop = extendedPaddingTop + vOffset + textLayout.getLineTop(i) - 4f
+                            val lineBottom = extendedPaddingTop + vOffset + textLayout.getLineBottom(i) + 4f
                             canvas.save()
                             canvas.clipRect(lineLeft, lineTop, lineLeft + clipW, lineBottom)
                             super.onDraw(canvas)

@@ -102,14 +102,18 @@ data class ParsedLyrics(
             return 1f to true
         }
 
-        val estimatedByChars = maxOf(2_400L, line.text.length * 360L).coerceAtMost(7_500L)
+        val estimatedByChars = maxOf(4_000L, line.text.length * 460L).coerceAtMost(9_000L)
         val lineDuration = when {
             line.durationMs > 0L -> line.durationMs.coerceAtLeast(400L)
             idx + 1 < lines.size -> {
                 val gap = (lines[idx + 1].timeMs - line.timeMs).coerceAtLeast(400L)
-                minOf(gap, estimatedByChars)
+                if (gap <= 9_000L) {
+                    (gap * 0.94f).toLong().coerceAtLeast(400L)
+                } else {
+                    estimatedByChars
+                }
             }
-            else -> maxOf(2_200L, line.text.length * 320L).coerceIn(1_500L, fallbackDurationMs)
+            else -> maxOf(3_200L, line.text.length * 420L).coerceIn(2_000L, maxOf(fallbackDurationMs, 6_000L))
         }
         val progress = ((effectivePos - line.timeMs).toFloat() / lineDuration.toFloat()).coerceIn(0f, 1f)
         return progress to false

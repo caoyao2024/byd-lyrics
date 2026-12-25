@@ -77,6 +77,12 @@ data class MediaSnapshot(
     val trackKey: String get() = "${title.trim()}|${artist.trim()}"
 }
 
+data class LyricSourceOption(
+    val id: String,
+    val label: String,
+    val active: Boolean
+)
+
 data class LyricDisplayState(
     val songHeader: String = "",
     val primaryLine: String = "等待车机音乐播放…",
@@ -136,6 +142,7 @@ object MediaRepository {
 
     // Priority 1 (timed): LRC directly embedded by player/relay
     private var directParsedLyrics: ParsedLyrics = ParsedLyrics(emptyList())
+    private var cachedEmbeddedLrc: ParsedLyrics = ParsedLyrics(emptyList())
     private var lastDirectLrcHash: Int = 0
 
     // Priority 2 (timed): Cached, local/USB .lrc, or online-matched LRC
@@ -604,6 +611,11 @@ object MediaRepository {
                 resetTrackLyrics(btLive.trackIdentityKey)
                 addLog("蓝牙实时歌词模式: ${btLive.songHeaderText.ifBlank { resolvedArtist }}（已隐藏冗余第二行防抖动）")
             }
+            val liveTs = if (!isNewBtSong && btLive.liveLyricLine == current.directLyricLine && current.directLyricTimestampMs > 0L) {
+                current.directLyricTimestampMs
+            } else {
+                now
+            }
             val next = MediaSnapshot(
                 title = btLive.songHeaderText,
                 artist = "",
@@ -616,7 +628,7 @@ object MediaRepository {
                 positionUpdateElapsedMs = safeUpdateElapsed,
                 playbackSpeed = if (playbackSpeed > 0f) playbackSpeed else 1f,
                 directLyricLine = btLive.liveLyricLine,
-                directLyricTimestampMs = now,
+                directLyricTimestampMs = liveTs,
                 embeddedLrcLineCount = 0,
                 embeddedPlainLineCount = 0,
                 sourceChannel = "蓝牙实时歌词",
@@ -662,7 +674,11 @@ object MediaRepository {
                 }
                 is DirectLyricKind.SingleLiveLine -> {
                     singleLiveLine = kind.line
-                    liveLineTs = now
+                    liveLineTs = if (isSameTrack && kind.line == current.directLyricLine && current.directLyricTimestampMs > 0L) {
+                        current.directLyricTimestampMs
+                    } else {
+                        now
+                    }
                     channel = "$channelLabel 逐句歌词"
                 }
             }
@@ -746,7 +762,11 @@ object MediaRepository {
             }
             is DirectLyricKind.SingleLiveLine -> {
                 singleLiveLine = kind.line
-                liveTs = now
+                liveTs = if (!trackChanged && kind.line == current.directLyricLine && current.directLyricTimestampMs > 0L) {
+                    current.directLyricTimestampMs
+                } else {
+                    now
+                }
             }
         }
 
@@ -801,6 +821,11 @@ object MediaRepository {
                 resetTrackLyrics(broadcastLive.trackIdentityKey)
                 addLog("广播实时歌词模式: ${broadcastLive.songHeaderText}（已移至歌名行，隐藏冗余第二行）")
             }
+            val liveTs = if (!isNewSong && broadcastLive.liveLyricLine == current.directLyricLine && current.directLyricTimestampMs > 0L) {
+                current.directLyricTimestampMs
+            } else {
+                updatedAtMs
+            }
             val next = current.copy(
                 title = broadcastLive.songHeaderText,
                 artist = "",
@@ -809,7 +834,7 @@ object MediaRepository {
                 durationMs = durationMs ?: current.durationMs,
                 positionUpdateElapsedMs = if (positionMs != null) updatedAtMs else current.positionUpdateElapsedMs,
                 directLyricLine = broadcastLive.liveLyricLine,
-                directLyricTimestampMs = updatedAtMs,
+                directLyricTimestampMs = liveTs,
                 embeddedLrcLineCount = 0,
                 embeddedPlainLineCount = 0,
                 sourceChannel = "广播实时歌词",
@@ -852,7 +877,11 @@ object MediaRepository {
                 }
                 is DirectLyricKind.SingleLiveLine -> {
                     singleLiveLine = kind.line
-                    liveTs = updatedAtMs
+                    liveTs = if (!trackChanged && kind.line == current.directLyricLine && current.directLyricTimestampMs > 0L) {
+                        current.directLyricTimestampMs
+                    } else {
+                        updatedAtMs
+                    }
                 }
             }
         }
@@ -956,7 +985,9 @@ object MediaRepository {
         val hash = rawLrc.hashCode()
         if (hash == lastDirectLrcHash && !directParsedLyrics.isEmpty) return
         lastDirectLrcHash = hash
-        directParsedLyrics = parsed.copy(sourceName = sourceLabel)
+        val tagged = parsed.copy(sourceName = sourceLabel)
+        directParsedLyrics = tagged
+        cachedEmbeddedLrc = tagged
         fetchJob?.cancel()
         isFetchingLyrics = false
         if (title.isNotBlank()) {
@@ -970,6 +1001,7 @@ object MediaRepository {
         candidates = emptyList()
         candidateIndex = 0
         directParsedLyrics = ParsedLyrics(emptyList())
+        cachedEmbeddedLrc = ParsedLyrics(emptyList())
         lastDirectLrcHash = 0
         matchedParsedLyrics = ParsedLyrics(emptyList())
         plainFallbackLines = emptyList()
@@ -994,15 +1026,52 @@ object MediaRepository {
         triggerLyricLookup(snap)
     }
 
-    fun switchToNextCandidate() {
-        if (candidates.size <= 1) return
-        candidateIndex = (candidateIndex + 1) % candidates.size
-        val chosen = candidates[candidateIndex]
+    fun getAvailableSourceOptions(): List<LyricSourceOption> {
+        val options = mutableListOf<LyricSourceOption>()
+        val usingEmbedded = !directParsedLyrics.isEmpty
+        if (!cachedEmbeddedLrc.isEmpty) {
+            options.add(
+                LyricSourceOption(
+                    id = "embedded",
+                    label = cachedEmbeddedLrc.sourceName.ifBlank { "车机内嵌LRC" },
+                    active = usingEmbedded
+                )
+            )
+        }
+        candidates.forEachIndexed { idx, c ->
+            val titlePart = if (c.matchedTitle.isNotBlank()) " - ${c.matchedTitle}" else ""
+            options.add(
+                LyricSourceOption(
+                    id = "candidate:$idx",
+                    label = "${c.source}$titlePart",
+                    active = !usingEmbedded && !matchedParsedLyrics.isEmpty && idx == candidateIndex
+                )
+            )
+        }
+        return options
+    }
+
+    fun selectEmbeddedLyrics() {
+        if (cachedEmbeddedLrc.isEmpty) return
+        directParsedLyrics = cachedEmbeddedLrc
+        addLog("切换回内嵌歌词: ${cachedEmbeddedLrc.sourceName}")
+        refreshDisplayState()
+    }
+
+    fun selectCandidate(index: Int) {
+        if (index !in candidates.indices) return
+        candidateIndex = index
+        val chosen = candidates[index]
         matchedParsedLyrics = LrcParser.parse(chosen.rawLrc, chosen.source)
         directParsedLyrics = ParsedLyrics(emptyList())
         fetcher?.savePreferredToCache(_snapshot.value.title, _snapshot.value.artist, chosen.rawLrc)
-        addLog("切换备选歌词 (${candidateIndex + 1}/${candidates.size}): ${chosen.source} - ${chosen.matchedTitle}")
+        addLog("切换歌词源 (${index + 1}/${candidates.size}): ${chosen.source} - ${chosen.matchedTitle}")
         refreshDisplayState()
+    }
+
+    fun switchToNextCandidate() {
+        if (candidates.size <= 1) return
+        selectCandidate((candidateIndex + 1) % candidates.size)
     }
 
     private fun triggerLyricLookup(snap: MediaSnapshot) {
@@ -1150,7 +1219,7 @@ object MediaRepository {
 
         if (hasFreshSingleDirectLyric) {
             val elapsedMs = (now - snap.directLyricTimestampMs).coerceAtLeast(0L)
-            val estLineDurMs = maxOf(2_200L, snap.directLyricLine.length * 340L).coerceIn(2_000L, 6_500L)
+            val estLineDurMs = maxOf(3_200L, snap.directLyricLine.length * 440L).coerceIn(2_800L, 8_000L)
             val liveKaraokeProgress = if (snap.isPlaying) {
                 (elapsedMs.toFloat() / estLineDurMs.toFloat()).coerceIn(0f, 1f)
             } else {
