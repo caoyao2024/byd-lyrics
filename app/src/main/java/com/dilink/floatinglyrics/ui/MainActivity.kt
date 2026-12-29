@@ -608,7 +608,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
         ctrl.switchKaraoke.setOnCheckedChangeListener { _, isChecked ->
-            if (!isUpdatingUi) LyricsPrefs.update { it.copy(karaokeEnabled = isChecked) }
+            if (!isUpdatingUi) {
+                LyricsPrefs.update { it.copy(karaokeEnabled = isChecked) }
+                if (isChecked &&
+                    LyricsPrefs.config.value.preferredLyricSource == LyricsConfig.SOURCE_AUTO &&
+                    !MediaRepository.displayState.value.isWordTimedKaraoke
+                ) {
+                    MediaRepository.retryLyricLookup(forceRefresh = false)
+                }
+            }
         }
         ctrl.btnPickKaraokeColor.setOnClickListener {
             val cur = LyricsPrefs.config.value.karaokeHighlightColor
@@ -971,34 +979,54 @@ class MainActivity : AppCompatActivity() {
         val curMode = LyricsPrefs.config.value.preferredLyricSource
         val modes = listOf(
             LyricsConfig.SOURCE_AUTO,
-            LyricsConfig.SOURCE_EMBEDDED,
-            LyricsConfig.SOURCE_LOCAL,
+            LyricsConfig.SOURCE_KUGOU,
             LyricsConfig.SOURCE_NETEASE,
+            LyricsConfig.SOURCE_KUGOU_LRC,
             LyricsConfig.SOURCE_LRCCX,
             LyricsConfig.SOURCE_LRCLIB,
-            LyricsConfig.SOURCE_KUGOU
+            LyricsConfig.SOURCE_EMBEDDED,
+            LyricsConfig.SOURCE_LOCAL
         )
         modes.forEachIndexed { idx, mode ->
             val prefix = if (mode == curMode) "✓ " else "   "
             popup.menu.add(0, mode, idx, "$prefix${LyricsConfig.sourceFullLabel(mode)}")
         }
+        val state = MediaRepository.displayState.value
+        val nextCandId = 1001
+        var actionOrder = modes.size
+        if (state.candidateCount > 1) {
+            popup.menu.add(
+                1,
+                nextCandId,
+                actionOrder++,
+                "⇄ 切换同源下一候选 (${state.candidateIndex + 1}/${state.candidateCount})"
+            )
+        }
         val rematchId = 1000
-        popup.menu.add(1, rematchId, modes.size, "↻ 重新匹配当前歌曲歌词")
+        popup.menu.add(1, rematchId, actionOrder, "↻ 重新匹配当前歌曲歌词")
         popup.setOnMenuItemClickListener { item ->
-            if (item.itemId == rematchId) {
-                MediaRepository.retryLyricLookup()
-                Toast.makeText(this, "正在按当前歌词源重新匹配…", Toast.LENGTH_SHORT).show()
-                true
-            } else {
-                val chosenMode = item.itemId
-                LyricsPrefs.update { it.copy(preferredLyricSource = chosenMode) }
-                MediaRepository.applyPreferredSource(chosenMode)
-                Toast.makeText(
-                    this,
-                    "已切换歌词源：${LyricsConfig.sourceShortLabel(chosenMode)}",
-                    Toast.LENGTH_SHORT
-                ).show()
-                true
+            when (item.itemId) {
+                nextCandId -> {
+                    MediaRepository.switchToNextCandidate()
+                    Toast.makeText(this, "已切换同源下一份歌词候选", Toast.LENGTH_SHORT).show()
+                    true
+                }
+                rematchId -> {
+                    MediaRepository.retryLyricLookup(forceRefresh = true)
+                    Toast.makeText(this, "正在重新联网匹配当前歌曲歌词…", Toast.LENGTH_SHORT).show()
+                    true
+                }
+                else -> {
+                    val chosenMode = item.itemId
+                    LyricsPrefs.update { it.copy(preferredLyricSource = chosenMode) }
+                    MediaRepository.applyPreferredSource(chosenMode)
+                    Toast.makeText(
+                        this,
+                        "已切换歌词源：${LyricsConfig.sourceShortLabel(chosenMode)}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    true
+                }
             }
         }
         popup.show()
@@ -1386,7 +1414,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine(lastCrash.trim())
                 appendLine()
             }
-            appendLine("=== 四通道媒体监听状态 (v2.7.4) ===")
+            appendLine("=== 四通道媒体监听状态 (v2.8.0) ===")
             appendLine("当前生效源：${ch.activeSourceLabel} | 首选歌词源：${LyricsConfig.sourceShortLabel(cfg.preferredLyricSource)}")
             appendLine("① 比亚迪媒体中继(BydMediaChannel)：${ch.bydStatus}")
             appendLine("② 标准 MediaSession：${ch.sessionStatus}")

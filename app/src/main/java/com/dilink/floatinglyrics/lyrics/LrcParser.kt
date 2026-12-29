@@ -161,6 +161,13 @@ object LrcParser {
     private val YRC_LINE_REGEX = Regex("""^\[(\d+),(\d+)\](.+)$""")
     private val YRC_WORD_REGEX = Regex("""\((\d+),(\d+),\d+\)([^\(]*)""")
 
+    // Kugou KRC word-by-word format: [lineStartMs,lineDurationMs]<wordOffsetMs,wordDurMs,0>text...
+    private val KRC_WORD_REGEX = Regex("""<(\d+),(\d+),\d+>([^<]*)""")
+    private val KRC_XOR_KEY = intArrayOf(
+        0x40, 0x47, 0x61, 0x77, 0x5E, 0x32, 0x74, 0x47,
+        0x51, 0x36, 0x31, 0x2D, 0xCE, 0xD2, 0x6E, 0x69
+    )
+
     // Empty bracket / JSON / placeholder noise (e.g. "[]", "{}", "()", "null")
     private val NOISE_ONLY_REGEX = Regex("""^[\[\]\{\}\(\)（）【】「」『』<>·•\-_=~—…\s]+$""")
 
@@ -168,6 +175,47 @@ object LrcParser {
     private val JSON_OBJECT_REGEX = Regex("""\{[^\{\}]*\}""")
     private val JSON_TIME_REGEX = Regex(""""(?:time|startTime)"\s*:\s*"?(\d+)"?""")
     private val JSON_TEXT_REGEX = Regex(""""(?:text|content)"\s*:\s*"((?:\\.|[^"\\])*)"""")
+
+    /**
+     * Decodes raw encrypted Kugou KRC bytes (after Base64 decoding):
+     * verifies 4-byte "krc1" header, XORs payload with the 16-byte KRC key, and Zlib-inflates to UTF-8.
+     */
+    fun decodeKrcBytes(encryptedBytes: ByteArray): String? {
+        if (encryptedBytes.size <= 4) return null
+        // Check "krc1" magic header
+        if (encryptedBytes[0] != 0x6B.toByte() ||
+            encryptedBytes[1] != 0x72.toByte() ||
+            encryptedBytes[2] != 0x63.toByte() ||
+            encryptedBytes[3] != 0x31.toByte()
+        ) {
+            return null
+        }
+        val payloadLen = encryptedBytes.size - 4
+        val xored = ByteArray(payloadLen)
+        for (i in 0 until payloadLen) {
+            xored[i] = (encryptedBytes[i + 4].toInt() xor KRC_XOR_KEY[i and 0x0F]).toByte()
+        }
+        val inflater = java.util.zip.Inflater()
+        return try {
+            inflater.setInput(xored)
+            val out = java.io.ByteArrayOutputStream(payloadLen * 2)
+            val buf = ByteArray(2048)
+            while (!inflater.finished()) {
+                val count = inflater.inflate(buf)
+                if (count > 0) {
+                    out.write(buf, 0, count)
+                } else if (inflater.needsInput() || inflater.needsDictionary()) {
+                    break
+                }
+            }
+            val text = out.toString("UTF-8").removePrefix("\uFEFF")
+            text.takeIf { it.isNotBlank() }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            inflater.end()
+        }
+    }
 
     /**
      * Returns true for empty strings, empty JSON containers ("[]", "{}"), "null", or punctuation-only lines.
@@ -199,16 +247,22 @@ object LrcParser {
 
     fun parse(rawLrc: String?, sourceName: String = ""): ParsedLyrics {
         if (isEmptyOrNoisePlaceholder(rawLrc)) return ParsedLyrics(emptyList(), 0L, sourceName)
-        val trimmed = rawLrc!!.trim()
+        val trimmed = rawLrc!!.trim().removePrefix("\uFEFF")
         if (trimmed.isEmpty()) return ParsedLyrics(emptyList(), 0L, sourceName)
 
-        // 1. Try NetEase YRC word-by-word format first
-        val yrcLines = parseYrcLines(trimmed)
-        if (yrcLines.isNotEmpty()) {
-            return ParsedLyrics(sortAndMerge(yrcLines), 0L, sourceName)
+        // 1. Try Kugou KRC word-by-word format ([start,dur]<offset,dur,0>word)
+        val krcResult = parseKrcLines(trimmed)
+        if (krcResult.first.isNotEmpty()) {
+            return ParsedLyrics(sortAndMerge(krcResult.first), krcResult.second, sourceName)
         }
 
-        // 2. Try JSON timed lyrics when payload looks like a JSON array/object
+        // 2. Try NetEase YRC word-by-word format ([start,dur](wordStart,dur,0)word)
+        val yrcResult = parseYrcLines(trimmed)
+        if (yrcResult.first.isNotEmpty()) {
+            return ParsedLyrics(sortAndMerge(yrcResult.first), yrcResult.second, sourceName)
+        }
+
+        // 3. Try JSON timed lyrics when payload looks like a JSON array/object
         val first = trimmed.first()
         if (first == '[' || first == '{') {
             val jsonLines = parseJsonTimedLines(trimmed)
@@ -273,15 +327,61 @@ object LrcParser {
         return min * 60_000L + sec * 1_000L + ms
     }
 
-    private fun parseYrcLines(raw: String): List<LyricLine> {
+    private fun parseKrcLines(raw: String): Pair<List<LyricLine>, Long> {
+        if (!raw.contains('<')) return emptyList<LyricLine>() to 0L
         val normalized = raw
             .replace("\\r\\n", "\n")
             .replace("\\n", "\n")
             .replace("\r\n", "\n")
             .replace('\r', '\n')
+        var offsetMs = 0L
         val out = ArrayList<LyricLine>()
         normalized.lineSequence().forEach { line ->
             val t = line.trim()
+            if (t.isEmpty()) return@forEach
+            OFFSET_REGEX.find(t)?.let { match ->
+                offsetMs = match.groupValues[1].toLongOrNull() ?: 0L
+                return@forEach
+            }
+            val m = YRC_LINE_REGEX.matchEntire(t) ?: return@forEach
+            val lineStart = m.groupValues[1].toLongOrNull() ?: return@forEach
+            val lineDur = m.groupValues[2].toLongOrNull() ?: 0L
+            val body = m.groupValues[3]
+            if (!body.contains('<')) return@forEach
+            val words = ArrayList<LyricWord>()
+            val fullText = StringBuilder()
+            for (wm in KRC_WORD_REGEX.findAll(body)) {
+                val wOffset = wm.groupValues[1].toLongOrNull() ?: continue
+                val wDur = wm.groupValues[2].toLongOrNull() ?: 0L
+                val wText = wm.groupValues[3]
+                if (wText.isEmpty()) continue
+                words.add(LyricWord(lineStart + wOffset, wDur, wText))
+                fullText.append(wText)
+            }
+            val joined = fullText.toString().trim()
+            if (!isEmptyOrNoisePlaceholder(joined) && words.isNotEmpty()) {
+                out.add(LyricLine(lineStart, joined, lineDur, words))
+            }
+        }
+        return out to offsetMs
+    }
+
+    private fun parseYrcLines(raw: String): Pair<List<LyricLine>, Long> {
+        if (!raw.contains('(')) return emptyList<LyricLine>() to 0L
+        val normalized = raw
+            .replace("\\r\\n", "\n")
+            .replace("\\n", "\n")
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+        var offsetMs = 0L
+        val out = ArrayList<LyricLine>()
+        normalized.lineSequence().forEach { line ->
+            val t = line.trim()
+            if (t.isEmpty()) return@forEach
+            OFFSET_REGEX.find(t)?.let { match ->
+                offsetMs = match.groupValues[1].toLongOrNull() ?: 0L
+                return@forEach
+            }
             val m = YRC_LINE_REGEX.matchEntire(t) ?: return@forEach
             val lineStart = m.groupValues[1].toLongOrNull() ?: return@forEach
             val lineDur = m.groupValues[2].toLongOrNull() ?: 0L
@@ -301,7 +401,7 @@ object LrcParser {
                 out.add(LyricLine(lineStart, joined, lineDur, words))
             }
         }
-        return out
+        return out to offsetMs
     }
 
     private fun parseEnhancedInlineWords(body: String, lineStartMs: Long): List<LyricWord> {

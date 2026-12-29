@@ -78,25 +78,28 @@ data class LyricsConfig(
         const val SOURCE_LRCCX = 4
         const val SOURCE_LRCLIB = 5
         const val SOURCE_KUGOU = 6
+        const val SOURCE_KUGOU_LRC = 7
 
         fun sourceShortLabel(mode: Int): String = when (mode) {
             SOURCE_EMBEDDED -> "车机内嵌"
             SOURCE_LOCAL -> "本地/U盘"
-            SOURCE_NETEASE -> "网易云KTV"
+            SOURCE_NETEASE -> "网易云YRC"
             SOURCE_LRCCX -> "LRC.CX"
             SOURCE_LRCLIB -> "LRCLIB"
-            SOURCE_KUGOU -> "酷狗歌词"
+            SOURCE_KUGOU -> "酷狗KRC"
+            SOURCE_KUGOU_LRC -> "酷狗LRC"
             else -> "自动优先"
         }
 
         fun sourceFullLabel(mode: Int): String = when (mode) {
-            SOURCE_EMBEDDED -> "车机内嵌 LRC"
+            SOURCE_EMBEDDED -> "车机内嵌 LRC（离线备选）"
             SOURCE_LOCAL -> "本地 / U 盘 .lrc 歌词库"
-            SOURCE_NETEASE -> "网易云逐字 KTV / 在线歌词"
-            SOURCE_LRCCX -> "LRC.CX 在线歌词"
-            SOURCE_LRCLIB -> "LRCLIB 同步歌词"
-            SOURCE_KUGOU -> "酷狗在线歌词"
-            else -> "自动优先（车机内嵌 → 本地 → 在线）"
+            SOURCE_NETEASE -> "网易云逐字 YRC（逐字备选）"
+            SOURCE_LRCCX -> "普通 LRC（LRC.CX 在线）"
+            SOURCE_LRCLIB -> "普通 LRC（LRCLIB 在线）"
+            SOURCE_KUGOU -> "酷狗逐字 KRC（酷狗主力推荐）"
+            SOURCE_KUGOU_LRC -> "普通 LRC（酷狗逐行）"
+            else -> "自动优先（开KTV优先逐字KRC/YRC）"
         }
 
         const val MIN_LYRIC_LINES = 1
@@ -318,7 +321,7 @@ object LyricsPrefs {
             karaokeEnabled = prefs.getBoolean(KEY_KARAOKE_ENABLED, false),
             karaokeHighlightColor = prefs.getInt(KEY_KARAOKE_HIGHLIGHT_COLOR, 0xFF38BDF8.toInt()),
             preferredLyricSource = prefs.getInt(KEY_PREFERRED_LYRIC_SOURCE, LyricsConfig.SOURCE_AUTO)
-                .coerceIn(LyricsConfig.SOURCE_AUTO, LyricsConfig.SOURCE_KUGOU),
+                .coerceIn(LyricsConfig.SOURCE_AUTO, LyricsConfig.SOURCE_KUGOU_LRC),
             locked = prefs.getBoolean(KEY_LOCKED, false),
             hideWhenPaused = prefs.getBoolean(KEY_HIDE_PAUSED, false),
             hideOnPanorama = prefs.getBoolean(KEY_HIDE_PANORAMA, true),

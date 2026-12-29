@@ -194,4 +194,73 @@ class LrcParserTest {
         val (pMid, _) = parsed.computeKaraokeProgress(11_200L)
         assertTrue(pMid in 0.25f..0.75f)
     }
+
+    @Test
+    fun decodesEncryptedKugouKrcBytesAndParsesWordByWord() {
+        val plainKrc = """
+            [id:${'$'}00000000]
+            [ar:测试歌手]
+            [ti:测试歌名]
+            [offset:0]
+            [10000,2000]<0,500,0>夜<500,500,0>静<1000,500,0>谧<1500,500,0>啊
+            [13000,1500]<0,750,0>窗<750,750,0>纱
+        """.trimIndent()
+
+        // Compress with Zlib
+        val deflater = java.util.zip.Deflater()
+        deflater.setInput(plainKrc.toByteArray(Charsets.UTF_8))
+        deflater.finish()
+        val compOut = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(1024)
+        while (!deflater.finished()) {
+            val n = deflater.deflate(buf)
+            if (n > 0) compOut.write(buf, 0, n)
+        }
+        deflater.end()
+        val compressed = compOut.toByteArray()
+
+        // Prepend "krc1" header and XOR with the 16-byte KRC key
+        val key = intArrayOf(
+            0x40, 0x47, 0x61, 0x77, 0x5E, 0x32, 0x74, 0x47,
+            0x51, 0x36, 0x31, 0x2D, 0xCE, 0xD2, 0x6E, 0x69
+        )
+        val encrypted = ByteArray(4 + compressed.size)
+        encrypted[0] = 'k'.code.toByte()
+        encrypted[1] = 'r'.code.toByte()
+        encrypted[2] = 'c'.code.toByte()
+        encrypted[3] = '1'.code.toByte()
+        for (i in compressed.indices) {
+            encrypted[i + 4] = (compressed[i].toInt() xor key[i and 0x0F]).toByte()
+        }
+
+        val decoded = LrcParser.decodeKrcBytes(encrypted)
+        assertEquals(plainKrc, decoded)
+        assertTrue(LrcParser.isTimedLrc(decoded))
+
+        val parsed = LrcParser.parse(decoded, "酷狗逐字KRC")
+        assertTrue(parsed.hasWordTimings)
+        assertEquals(2, parsed.lines.size)
+        assertEquals("夜静谧啊", parsed.lines[0].text)
+        assertEquals(4, parsed.lines[0].words.size)
+        assertEquals(10_000L, parsed.lines[0].words[0].startMs)
+        assertEquals(10_500L, parsed.lines[0].words[1].startMs)
+
+        val (p0, isWord0) = parsed.computeKaraokeProgress(10_000L)
+        assertTrue(isWord0)
+        assertEquals(0.0f, p0, 0.01f)
+
+        val (pMid, isWordMid) = parsed.computeKaraokeProgress(11_000L)
+        assertTrue(isWordMid)
+        assertEquals(0.5f, pMid, 0.01f)
+
+        val (pEnd, isWordEnd) = parsed.computeKaraokeProgress(12_050L)
+        assertTrue(isWordEnd)
+        assertEquals(1.0f, pEnd, 0.01f)
+    }
+
+    @Test
+    fun rejectsInvalidKrcHeaderBytesSafely() {
+        assertEquals(null, LrcParser.decodeKrcBytes(ByteArray(2)))
+        assertEquals(null, LrcParser.decodeKrcBytes("not_krc_data".toByteArray()))
+    }
 }

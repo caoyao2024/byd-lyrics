@@ -988,8 +988,14 @@ object MediaRepository {
         val tagged = parsed.copy(sourceName = sourceLabel)
         directParsedLyrics = tagged
         cachedEmbeddedLrc = tagged
-        fetchJob?.cancel()
-        isFetchingLyrics = false
+        val cfg = LyricsPrefs.config.value
+        val shouldKeepOnlineLookup = (cfg.preferredLyricSource != LyricsConfig.SOURCE_AUTO &&
+            cfg.preferredLyricSource != LyricsConfig.SOURCE_EMBEDDED) ||
+            (cfg.preferredLyricSource == LyricsConfig.SOURCE_AUTO && cfg.karaokeEnabled && !parsed.hasWordTimings)
+        if (!shouldKeepOnlineLookup) {
+            fetchJob?.cancel()
+            isFetchingLyrics = false
+        }
         if (title.isNotBlank()) {
             fetcher?.savePreferredToCache(title, artist, rawLrc)
         }
@@ -1013,17 +1019,22 @@ object MediaRepository {
         _snapshot.value = next
         if (isTrackChanged) {
             addLog("切歌检测: ${next.title} - ${next.artist} [${next.appLabel}]")
-            if (directParsedLyrics.isEmpty) {
+            val cfg = LyricsPrefs.config.value
+            val preferExternal = cfg.preferredLyricSource != LyricsConfig.SOURCE_AUTO &&
+                cfg.preferredLyricSource != LyricsConfig.SOURCE_EMBEDDED
+            val needWordTimedInAuto = cfg.preferredLyricSource == LyricsConfig.SOURCE_AUTO &&
+                cfg.karaokeEnabled && !directParsedLyrics.hasWordTimings
+            if (directParsedLyrics.isEmpty || preferExternal || needWordTimedInAuto) {
                 triggerLyricLookup(next)
             }
         }
         refreshDisplayState()
     }
 
-    fun retryLyricLookup() {
+    fun retryLyricLookup(forceRefresh: Boolean = true) {
         val snap = _snapshot.value
         if (snap.isDemoMode || snap.title.isBlank()) return
-        triggerLyricLookup(snap)
+        triggerLyricLookup(snap, forceRefresh = forceRefresh)
     }
 
     fun getAvailableSourceOptions(): List<LyricSourceOption> {
@@ -1076,6 +1087,7 @@ object MediaRepository {
 
     fun applyPreferredSource(sourceMode: Int) {
         val snap = _snapshot.value
+        val cfg = LyricsPrefs.config.value
         addLog("切换首选歌词源: ${LyricsConfig.sourceFullLabel(sourceMode)}")
         when (sourceMode) {
             LyricsConfig.SOURCE_EMBEDDED -> {
@@ -1088,8 +1100,10 @@ object MediaRepository {
                 if (!cachedEmbeddedLrc.isEmpty) {
                     directParsedLyrics = cachedEmbeddedLrc
                 }
-                if (!snap.isDemoMode && snap.title.isNotBlank() && directParsedLyrics.isEmpty) {
-                    triggerLyricLookup(snap, LyricsConfig.SOURCE_AUTO)
+                val needFetch = directParsedLyrics.isEmpty ||
+                    (cfg.karaokeEnabled && !directParsedLyrics.hasWordTimings)
+                if (!snap.isDemoMode && snap.title.isNotBlank() && needFetch) {
+                    triggerLyricLookup(snap, LyricsConfig.SOURCE_AUTO, forceRefresh = false)
                 } else {
                     refreshDisplayState()
                 }
@@ -1098,7 +1112,7 @@ object MediaRepository {
                 // User explicitly picked a specific local or online API source
                 if (!snap.isDemoMode && snap.title.isNotBlank()) {
                     matchedParsedLyrics = ParsedLyrics(emptyList())
-                    triggerLyricLookup(snap, sourceMode)
+                    triggerLyricLookup(snap, sourceMode, forceRefresh = false)
                 }
                 refreshDisplayState()
             }
@@ -1107,11 +1121,14 @@ object MediaRepository {
 
     private fun triggerLyricLookup(
         snap: MediaSnapshot,
-        preferredSource: Int = LyricsPrefs.config.value.preferredLyricSource
+        preferredSource: Int = LyricsPrefs.config.value.preferredLyricSource,
+        forceRefresh: Boolean = false
     ) {
         fetchJob?.cancel()
         val currentFetcher = fetcher ?: return
-        val allowOnline = LyricsPrefs.config.value.onlineLyricsEnabled
+        val cfg = LyricsPrefs.config.value
+        val allowOnline = cfg.onlineLyricsEnabled
+        val preferWordTimed = cfg.karaokeEnabled
         isFetchingLyrics = true
         fetchJob = scope.launch {
             try {
@@ -1131,6 +1148,8 @@ object MediaRepository {
                     durationMs = snap.durationMs,
                     allowOnline = allowOnline,
                     preferredSource = preferredSource,
+                    preferWordTimed = preferWordTimed,
+                    forceRefresh = forceRefresh,
                     onLog = { msg -> addLog(msg) }
                 )
                 isFetchingLyrics = false
@@ -1237,9 +1256,13 @@ object MediaRepository {
 
         val preferExplicitExternal = cfg.preferredLyricSource != LyricsConfig.SOURCE_AUTO &&
             cfg.preferredLyricSource != LyricsConfig.SOURCE_EMBEDDED
+        val preferAutoWordTimed = cfg.preferredLyricSource == LyricsConfig.SOURCE_AUTO &&
+            cfg.karaokeEnabled &&
+            matchedParsedLyrics.hasWordTimings &&
+            !directParsedLyrics.hasWordTimings
 
-        // If user explicitly chose a specific online/local API and it matched, honor their choice first
-        if (preferExplicitExternal && !matchedParsedLyrics.isEmpty) {
+        // Honor explicit online/local selection OR word-timed KRC/YRC in Auto+KTV mode first
+        if ((preferExplicitExternal || preferAutoWordTimed) && !matchedParsedLyrics.isEmpty) {
             val posMs = snap.currentPositionMs(now)
             val win = matchedParsedLyrics.getDisplayWindow(posMs, cfg.lyricOffsetMs, 0L, maxLines = LyricsConfig.MAX_LYRIC_LINES)
             val line1 = win.firstOrNull().orEmpty()
@@ -1261,13 +1284,15 @@ object MediaRepository {
             return
         }
 
-        // Priority 1: Player / BYD head unit embedded timed LRC (always highest priority in Auto/Embedded mode)
+        // Priority 1 (or offline backup when explicit online source hasn't matched): embedded timed LRC
         if (!directParsedLyrics.isEmpty) {
             val posMs = snap.currentPositionMs(now)
             val win = directParsedLyrics.getDisplayWindow(posMs, cfg.lyricOffsetMs, 0L, maxLines = LyricsConfig.MAX_LYRIC_LINES)
             val line1 = win.firstOrNull().orEmpty()
             val upcoming = if (win.size > 1) win.drop(1) else emptyList()
             val (kProg, kWordTimed) = directParsedLyrics.computeKaraokeProgress(posMs, cfg.lyricOffsetMs)
+            val baseLabel = directParsedLyrics.sourceName.ifBlank { "车机内嵌LRC" }
+            val label = if (preferExplicitExternal) "$baseLabel(备选)" else baseLabel
             _displayState.value = LyricDisplayState(
                 songHeader = header,
                 primaryLine = line1.ifBlank { snap.title },
@@ -1275,7 +1300,7 @@ object MediaRepository {
                 upcomingLines = upcoming,
                 karaokeProgress = if (line1.isNotBlank()) kProg else -1f,
                 isWordTimedKaraoke = kWordTimed,
-                sourceLabel = directParsedLyrics.sourceName.ifBlank { "车机内嵌LRC" },
+                sourceLabel = label,
                 isPlaying = snap.isPlaying,
                 hasActiveTrack = true,
                 candidateCount = candidates.size,
